@@ -1,0 +1,58 @@
+import '@fontsource/fredoka/400.css';
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
+import './style.css';
+import * as G from './game';
+import { initRender, frame, addFloat, addBurst } from './render';
+import { buildUI, refreshHUD, toast, showLevelUp, showWelcome } from './ui';
+import { initInput, inertia } from './input';
+import { audio } from './audio';
+
+const fresh = !G.load();
+if (fresh) { G.newGame(); G.save(); }
+
+buildUI();
+const canvas = document.getElementById('world') as HTMLCanvasElement;
+initRender(canvas);
+initInput(canvas);
+
+G.on(e => {
+  if (e.t === 'float') addFloat(e.x, e.y, e.text, e.color);
+  else if (e.t === 'burst') addBurst(e.x, e.y, e.color, e.n);
+  else if (e.t === 'levelup') showLevelUp(e.level);
+  else if (e.t === 'toast') toast(e.text, e.kind);
+  else if (e.t === 'sound') (audio as any)[e.s]?.();
+});
+G.onChange(() => refreshHUD(true));
+refreshHUD();
+
+let last = performance.now();
+function loop() {
+  const t = performance.now();
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  G.tick();
+  G.flushChange();
+  inertia(dt);
+  frame();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+setInterval(() => G.save(), 4000);
+// HUD regelmäßig aktualisieren (Fortschritt, Quests)
+setInterval(() => refreshHUD(false), 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(); });
+window.addEventListener('pagehide', () => G.save());
+
+if (fresh) showWelcome(() => {});
+else {
+  const away = Date.now() - (G.S.created || 0);
+  void away;
+  toast('Willkommen zurück auf deinem Hof! 🌻', 'good');
+}
+
+// Debug-Zugriff für Tests (nur mit #debug in der URL)
+if (location.hash.includes('debug')) {
+  Promise.all([import('./render'), import('./data')]).then(([R, D]) => { (window as any).HG = { G, R, D }; });
+}

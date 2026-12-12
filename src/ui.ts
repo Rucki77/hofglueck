@@ -1,0 +1,554 @@
+import {
+  CROPS, TREES, ANIMALS, BUILDINGS, DECOS, EXPANSIONS, XP_TABLE, ITEMS, MAX_ANIMALS, MAX_BUILDING_LEVEL,
+  cropById, treeById, animalById, buildingById, decoById, recipeById,
+  buildingCost, buildingUpgradeCost, penCost, animalCost, treeCost, decoCost, sellPrice,
+} from './data';
+import * as G from './game';
+import { S, Entity, fmt, fmtTime } from './game';
+import { ghost, setGrid, previewSprite, timeOfDayLabel } from './render';
+import { audio } from './audio';
+
+// ── Modus ──────────────────────────────────────────────────
+export type Mode = 'hand' | 'seed' | 'place' | 'move' | 'remove';
+export const ui = {
+  mode: 'hand' as Mode,
+  place: null as G.PlaceDef | null,
+  moving: null as Entity | null,
+};
+
+const root = () => document.getElementById('ui')!;
+const h = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+export function icon(id: string, big = false) {
+  const it = ITEMS.get(id);
+  if (!it) return '';
+  return `<span class="ic${big ? ' big' : ''}">${it.icon}${it.badge ? `<span class="bdg">${it.badge}</span>` : ''}</span>`;
+}
+
+// ── Grundgerüst ────────────────────────────────────────────
+export function buildUI() {
+  root().innerHTML = `
+  <div class="top">
+    <div class="lvl" id="lvl"><div class="ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="bgc"/><circle cx="22" cy="22" r="19" class="fg" id="xpring"/></svg><b id="lvlnum">1</b></div><div class="xptxt" id="xptxt"></div></div>
+    <div class="pill coins" id="coins">🪙 <b>0</b></div>
+    <div class="pill gems" id="gems">💎 <b>0</b></div>
+    <div class="pill beauty" id="beauty" title="Hofschönheit">🌸 <b>0</b></div>
+    <div class="spacer"></div>
+    <div class="pill tod" id="tod">☀️</div>
+    <button class="round" id="btnSettings" aria-label="Einstellungen">⚙️</button>
+  </div>
+  <div class="quests" id="quests"></div>
+  <div class="modechip hidden" id="modechip"></div>
+  <div class="toolbar">
+    <button data-act="hand" class="tb on"><span>👆</span><i>Hand</i></button>
+    <button data-act="seed" class="tb"><span>🌱</span><i>Säen</i></button>
+    <button data-act="shop" class="tb"><span>🛒</span><i>Bauen</i></button>
+    <button data-act="inv" class="tb"><span>📦</span><i>Lager</i></button>
+    <button data-act="orders" class="tb"><span>📋</span><i>Aufträge</i><em class="badge hidden" id="bOrders"></em></button>
+    <button data-act="goals" class="tb"><span>⭐</span><i>Ziele</i><em class="badge hidden" id="bGoals"></em></button>
+    <button data-act="tools" class="tb"><span>🧰</span><i>Werkzeug</i></button>
+  </div>
+  <div class="toasts" id="toasts"></div>
+  <div class="backdrop hidden" id="backdrop"></div>
+  <div class="sheet hidden" id="sheet"><div class="grab"></div><div class="sheet-in" id="sheetIn"></div></div>
+  <div class="modal hidden" id="modal"></div>
+  `;
+  root().querySelectorAll<HTMLButtonElement>('.toolbar .tb').forEach(b => b.onclick = () => { audio.click(); toolbar(b.dataset.act!); });
+  document.getElementById('btnSettings')!.onclick = () => { audio.click(); openSettings(); };
+  document.getElementById('backdrop')!.onclick = closeSheet;
+  document.getElementById('beauty')!.onclick = () => toast(`Hofschönheit ${G.beauty()} → +${Math.round(G.beautyBonus() * 100)}% Münzen bei Verkauf & Aufträgen. Deko erhöht die Schönheit!`, 'info');
+  document.getElementById('lvl')!.onclick = () => toast(`Level ${S.level}: ${fmt(S.xp)} / ${fmt(XP_TABLE[S.level])} XP`, 'info');
+  // Wischen zum Schließen
+  let sy = 0, dy = 0;
+  const sheet = document.getElementById('sheet')!;
+  const grab = sheet.querySelector('.grab') as HTMLElement;
+  grab.addEventListener('pointerdown', e => { sy = e.clientY; dy = 0; grab.setPointerCapture(e.pointerId); });
+  grab.addEventListener('pointermove', e => { if (!sy) return; dy = Math.max(0, e.clientY - sy); sheet.style.transform = `translateY(${dy}px)`; });
+  grab.addEventListener('pointerup', () => { sheet.style.transform = ''; if (dy > 80) closeSheet(); sy = 0; });
+  refreshHUD();
+  setInterval(liveUpdate, 250);
+}
+
+function toolbar(act: string) {
+  if (act === 'hand') { setMode('hand'); return; }
+  if (act === 'seed') { openSeeds(); return; }
+  if (act === 'shop') { openShop(lastShopTab); return; }
+  if (act === 'inv') { openInventory(); return; }
+  if (act === 'orders') { openOrders(); return; }
+  if (act === 'goals') { openGoals(); return; }
+  if (act === 'tools') { openTools(); return; }
+}
+export function setMode(m: Mode) {
+  ui.mode = m;
+  if (m !== 'place') ui.place = null;
+  if (m !== 'move') ui.moving = null;
+  ghost.on = false;
+  setGrid(m === 'place' || m === 'move');
+  root().querySelectorAll<HTMLButtonElement>('.toolbar .tb').forEach(b => b.classList.toggle('on', b.dataset.act === m || (m === 'seed' && b.dataset.act === 'seed') || ((m === 'move' || m === 'remove') && b.dataset.act === 'tools') || (m === 'place' && b.dataset.act === 'shop')));
+  updateModeChip();
+}
+export function updateModeChip() {
+  const chip = document.getElementById('modechip')!;
+  const m = ui.mode;
+  if (m === 'hand') { chip.classList.add('hidden'); return; }
+  chip.classList.remove('hidden');
+  if (m === 'seed') {
+    const c = cropById.get(S.seed)!;
+    chip.innerHTML = `<span>🌱 <b>${c.icon} ${c.name}</b> <small>${c.cost} 🪙</small><br><small id="mcPlots">Felder ${G.plotCount()}/${G.maxPlots()}</small></span><button id="mcChange">Ändern</button><button class="x" id="mcX">✕</button>`;
+    document.getElementById('mcChange')!.onclick = () => openSeeds();
+  } else if (m === 'place' && ui.place) {
+    const info = G.placeInfo(ui.place);
+    const okBtn = ghost.on ? `<button class="ok" id="mcOk">✔ Bauen</button>` : '';
+    chip.innerHTML = `<span>🏗️ <b>${esc(info.name)}</b> <small>${info.gems ? info.gems + ' 💎' : fmt(info.cost) + ' 🪙'}</small><br><small>${ghost.on ? 'Tippe woanders hin zum Verschieben' : 'Tippe auf eine freie Stelle'}</small></span>${okBtn}<button class="x" id="mcX">✕</button>`;
+    const ok = document.getElementById('mcOk'); if (ok) ok.onclick = () => confirmPlace();
+  } else if (m === 'move') {
+    chip.innerHTML = ui.moving ? `<span>✋ Verschiebe – tippe auf das Ziel</span>${ghost.on ? '<button class="ok" id="mcOk">✔ Hier</button>' : ''}<button class="x" id="mcX">✕</button>` : `<span>✋ Bewegen – tippe ein Objekt an</span><button class="x" id="mcX">✕</button>`;
+    const ok = document.getElementById('mcOk'); if (ok) ok.onclick = () => confirmMove();
+  } else if (m === 'remove') {
+    chip.innerHTML = `<span>🗑️ Entfernen – tippe Felder, Wege oder Deko an</span><button class="x" id="mcX">✕</button>`;
+  }
+  const x = document.getElementById('mcX'); if (x) x.onclick = () => { audio.click(); setMode('hand'); };
+}
+export function confirmPlace() {
+  if (!ui.place || !ghost.on) return;
+  if (!ghost.ok) { audio.error(); toast('Hier ist kein Platz', 'bad'); return; }
+  if (G.buyPlace(ui.place, ghost.x, ghost.y)) {
+    const d = ui.place.kind === 'deco' ? decoById.get(ui.place.def) : null;
+    const repeat = ui.place.kind === 'tree' || (d && (d.w === 1));
+    ghost.on = false;
+    if (!repeat) setMode('hand'); else updateModeChip();
+  }
+}
+export function confirmMove() {
+  if (!ui.moving || !ghost.on) return;
+  if (G.moveEnt(ui.moving, ghost.x, ghost.y)) { ui.moving = null; ghost.on = false; updateModeChip(); }
+}
+export function startPlace(p: G.PlaceDef) {
+  closeSheet();
+  setMode('place');
+  ui.place = p;
+  const info = G.placeInfo(p);
+  ghost.w = info.w; ghost.h = info.h; ghost.sprite = previewSprite(p.kind, p.def); ghost.on = false;
+  updateModeChip();
+}
+
+// ── HUD ────────────────────────────────────────────────────
+let lastCoins = -1;
+export function refreshHUD(withSheet = true) {
+  const set = (id: string, v: string) => { const el = document.querySelector(`#${id} b`); if (el) el.textContent = v; };
+  set('coins', fmt(S.coins)); set('gems', String(S.gems)); set('beauty', String(G.beauty()));
+  if (lastCoins >= 0 && S.coins !== lastCoins) { const el = document.getElementById('coins')!; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  lastCoins = S.coins;
+  document.getElementById('lvlnum')!.textContent = String(S.level);
+  const need = XP_TABLE[S.level] || 1;
+  const p = Math.min(1, S.xp / need);
+  const ring = document.getElementById('xpring') as unknown as SVGCircleElement;
+  ring.style.strokeDasharray = `${p * 119.4} 200`;
+  document.getElementById('xptxt')!.textContent = `${fmt(S.xp)}/${fmt(need)}`;
+  const dl = S.orders.filter(G.canDeliver).length;
+  const bo = document.getElementById('bOrders')!; bo.textContent = String(dl); bo.classList.toggle('hidden', !dl);
+  const cl = G.claimableCount();
+  const bg = document.getElementById('bGoals')!; bg.textContent = String(cl); bg.classList.toggle('hidden', !cl);
+  renderQuests();
+  const mp = document.getElementById('mcPlots'); if (mp) mp.textContent = `Felder ${G.plotCount()}/${G.maxPlots()}`;
+  if (withSheet && sheetRender) sheetRender();
+}
+function renderQuests() {
+  const el = document.getElementById('quests')!;
+  const qs = G.activeQuests();
+  const html = qs.map(q => {
+    const p = G.questProgress(q), done = p >= q.n;
+    return `<div class="q${done ? ' done' : ''}" data-q="${q.id}"><span class="qi">${q.icon}</span><div class="qt"><div>${esc(q.text)}</div><div class="qbar"><i style="width:${(p / q.n) * 100}%"></i></div></div><span class="qn">${done ? '🎁' : `${p}/${q.n}`}</span></div>`;
+  }).join('');
+  if (el.dataset.h === html) return;
+  el.dataset.h = html;
+  el.innerHTML = html;
+  el.querySelectorAll<HTMLElement>('.q').forEach(d => d.onclick = () => {
+    const q = G.QUESTS.find(x => x.id === d.dataset.q)!;
+    if (G.questProgress(q) >= q.n) G.claimQuest(q);
+    else toast(`${q.text} · Belohnung: ${fmt(q.coins)} 🪙, ${fmt(q.xp)} ⭐${q.gems ? ', 1 💎' : ''}`, 'info');
+  });
+}
+function liveUpdate() {
+  const t = G.now();
+  document.querySelectorAll<HTMLElement>('[data-t1]').forEach(el => {
+    const t0 = +el.dataset.t0!, t1 = +el.dataset.t1!;
+    const p = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
+    const bar = el.querySelector('i'); if (bar) (bar as HTMLElement).style.width = p * 100 + '%';
+    const lab = el.querySelector('span'); if (lab) lab.textContent = t >= t1 ? 'Fertig!' : fmtTime((t1 - t) / 1000);
+  });
+  // Panels neu zeichnen, wenn etwas fertig wurde
+  if (sheetRender && sheetWatch && sheetWatch()) sheetRender();
+  document.getElementById('tod')!.textContent = timeOfDayLabel();
+}
+
+// ── Toasts ────────────────────────────────────────────────
+export function toast(text: string, kind: 'good' | 'bad' | 'info' = 'info') {
+  const box = document.getElementById('toasts')!;
+  const el = h(`<div class="toast ${kind}">${esc(text)}</div>`);
+  box.appendChild(el);
+  while (box.children.length > 3) box.firstElementChild!.remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, kind === 'bad' ? 2200 : 2800);
+}
+
+// ── Sheet ──────────────────────────────────────────────────
+let sheetRender: (() => void) | null = null;
+let sheetWatch: (() => boolean) | null = null;
+function openSheet(render: (el: HTMLElement) => void, watch?: () => boolean) {
+  const sheet = document.getElementById('sheet')!, inner = document.getElementById('sheetIn')!;
+  document.getElementById('backdrop')!.classList.remove('hidden');
+  sheet.classList.remove('hidden');
+  requestAnimationFrame(() => sheet.classList.add('open'));
+  sheetRender = () => { const sc = inner.scrollTop; const tabs = inner.querySelector('.tabs'); const tsc = tabs ? tabs.scrollLeft : 0; render(inner); inner.scrollTop = sc; const t2 = inner.querySelector('.tabs'); if (t2) t2.scrollLeft = tsc; };
+  sheetWatch = watch || null;
+  inner.scrollTop = 0;
+  render(inner);
+}
+export function closeSheet() {
+  const sheet = document.getElementById('sheet')!;
+  sheet.classList.remove('open');
+  document.getElementById('backdrop')!.classList.add('hidden');
+  sheetRender = null; sheetWatch = null;
+  setTimeout(() => { if (!sheet.classList.contains('open')) sheet.classList.add('hidden'); }, 250);
+}
+export const sheetOpen = () => !!sheetRender;
+function head(title: string, sub = '') { return `<div class="sh-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div><button class="close" data-close>✕</button></div>`; }
+function wire(el: HTMLElement) { el.querySelectorAll<HTMLElement>('[data-close]').forEach(b => b.onclick = () => { audio.click(); closeSheet(); }); }
+
+// ── Saatgut ────────────────────────────────────────────────
+function openSeeds() {
+  openSheet(el => {
+    el.innerHTML = head('🌱 Saatgut', `Wähle eine Pflanze, dann tippe oder wische über Wiese oder Felder. Felder: ${G.plotCount()}/${G.maxPlots()}`) + `<div class="grid">${CROPS.map(c => {
+      const lock = c.level > S.level;
+      const profit = c.sell - c.cost;
+      return `<button class="card${lock ? ' locked' : ''}${c.id === S.seed ? ' sel' : ''}" data-c="${c.id}">
+        <div class="cic">${c.icon}</div><div class="cn">${c.name}</div>
+        ${lock ? `<div class="lock">🔒 Level ${c.level}</div>` : `<div class="meta">⏱ ${fmtTime(c.time)} · ⭐${c.xp}</div><div class="meta">🪙 ${c.cost} → ${c.sell} <small>(+${profit})</small></div>`}
+      </button>`;
+    }).join('')}</div>`;
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-c]').forEach(b => b.onclick = () => {
+      const c = cropById.get(b.dataset.c!)!;
+      if (c.level > S.level) { audio.error(); toast(`${c.name} gibt es ab Level ${c.level}`, 'bad'); return; }
+      audio.click(); S.seed = c.id; closeSheet(); setMode('seed');
+    });
+  });
+}
+
+// ── Shop ───────────────────────────────────────────────────
+let lastShopTab = 'buildings';
+function openShop(tab = 'buildings') {
+  lastShopTab = tab;
+  const tabs: [string, string][] = [['buildings', '🏭 Gebäude'], ['animals', '🐄 Tiere'], ['trees', '🌳 Bäume'], ['deco', '🌸 Deko'], ['paths', '🪨 Wege'], ['land', '🗺️ Land']];
+  openSheet(el => {
+    const owned = (k: string, d: string) => S.ents.filter(e => e.kind === k && e.def === d).length;
+    let body = '';
+    if (tab === 'buildings') body = BUILDINGS.map(b => {
+      const lock = b.level > S.level, n = owned('building', b.id);
+      return card(`b:${b.id}`, b.sign, b.name, lock ? b.level : 0, n ? `<div class="meta">Besitzt du schon${n > 1 ? ' ×' + n : ''}</div>` : `<div class="meta">${b.recipes.slice(0, 4).map(r => ITEMS.get(r.id)!.icon).join(' ')}</div>`, fmt(buildingCost(b)) + ' 🪙');
+    }).join('');
+    if (tab === 'animals') body = ANIMALS.map(a => {
+      const lock = a.level > S.level;
+      return card(`a:${a.id}`, a.animalIcon, a.name, lock ? a.level : 0, `<div class="meta">Futter ${ITEMS.get(a.feed)!.icon} → ${a.productIcon} · ${fmtTime(a.time)}</div>`, fmt(penCost(a)) + ' 🪙');
+    }).join('');
+    if (tab === 'trees') body = TREES.map(t => card(`t:${t.id}`, t.icon, t.name, t.level > S.level ? t.level : 0, `<div class="meta">${t.yield}× ${t.icon} alle ${fmtTime(t.cycle)}</div>`, fmt(treeCost(t)) + ' 🪙')).join('');
+    if (tab === 'deco') body = DECOS.filter(d => !d.path).map(d => card(`d:${d.id}`, decoIcon(d.kind), d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty}${d.w > 1 ? ' · 2×2' : ''}</div>`, d.gems ? d.gems + ' 💎' : fmt(decoCost(d)) + ' 🪙')).join('');
+    if (tab === 'paths') body = DECOS.filter(d => d.path).map(d => card(`d:${d.id}`, '🟫', d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty} · wische zum Legen</div>`, fmt(decoCost(d)) + ' 🪙')).join('');
+    if (tab === 'land') {
+      const nx = G.nextExpansion();
+      body = `<div class="landbox">
+        <div class="cic big">🗺️</div>
+        <p>Dein Hof: <b>${EXPANSIONS[S.land].size}×${EXPANSIONS[S.land].size}</b> Felder</p>
+        ${nx ? `<p>Nächste Erweiterung: <b>${nx.size}×${nx.size}</b><br>${S.level < nx.level ? `🔒 ab Level ${nx.level}` : ''}</p>
+        <button class="btn big${S.level < nx.level || S.coins < nx.cost ? ' dis' : ''}" id="buyLand">Erweitern für ${fmt(nx.cost)} 🪙</button>` : '<p>Du besitzt das ganze Tal! 🎉</p>'}
+        <p class="small">Auf neuem Land warten Steine, Büsche und Bäume – räum sie weg, um Platz, XP und manchmal 💎 zu bekommen.</p>
+      </div>`;
+    }
+    el.innerHTML = head('🛒 Bauen & Kaufen') + `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab${k === tab ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>` + (tab === 'land' ? body : `<div class="grid">${body}</div>`);
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.onclick = () => { audio.click(); openShop(b.dataset.tab!); });
+    const bl = el.querySelector('#buyLand') as HTMLElement | null;
+    if (bl) bl.onclick = () => { if (G.expand()) openShop('land'); };
+    el.querySelectorAll<HTMLElement>('[data-k]').forEach(b => b.onclick = () => {
+      const [k, id] = b.dataset.k!.split(':');
+      const kind = ({ b: 'building', a: 'pen', t: 'tree', d: 'deco' } as const)[k as 'b']!;
+      const lvl = k === 'b' ? buildingById.get(id)!.level : k === 'a' ? animalById.get(id)!.level : k === 't' ? treeById.get(id)!.level : decoById.get(id)!.level;
+      if (lvl > S.level) { audio.error(); toast(`Ab Level ${lvl} verfügbar`, 'bad'); return; }
+      const info = G.placeInfo({ kind, def: id });
+      if (S.coins < info.cost || S.gems < info.gems) { audio.error(); toast(info.gems ? 'Nicht genug Edelsteine 💎' : 'Nicht genug Münzen 🪙', 'bad'); return; }
+      audio.click(); startPlace({ kind, def: id });
+    });
+  });
+}
+function card(k: string, ic: string, name: string, lockLvl: number, meta: string, price: string) {
+  return `<button class="card${lockLvl ? ' locked' : ''}" data-k="${k}"><div class="cic">${ic}</div><div class="cn">${esc(name)}</div>${lockLvl ? `<div class="lock">🔒 Level ${lockLvl}</div>` : meta + `<div class="price">${price}</div>`}</button>`;
+}
+function decoIcon(kind: string) {
+  return ({ fence: '🪵', flowerbed: '🌷', haybale: '🌾', shrub: '🌳', scarecrow: '🎃', bench: '🪑', hedge: '🌿', lantern: '🏮', oak: '🌳', well: '⛲', birdhouse: '🐦', birch: '🌳', gnome: '🧙', barrel: '🛢️', pine: '🌲', wheelbarrow: '🛒', tulips: '🌷', picnic: '🧺', fountain: '⛲', sakura: '🌸', swing: '🎠', stonewall: '🧱', rosearch: '🌹', pond: '🐸', statue: '🗿', gazebo: '⛩️', windwheel: '🌬️', willow: '🌳', hives: '🐝', wingert: '🍇', lighthouse: '🗼', balloon: '🎈', goldstatue: '🏆', rainbow: '🌈', unicornfountain: '🦄' } as Record<string, string>)[kind] || '✨';
+}
+
+// ── Lager ──────────────────────────────────────────────────
+let invSel = '';
+function openInventory() {
+  openSheet(el => {
+    const ids = Object.keys(S.inv).filter(k => S.inv[k] > 0);
+    const order = { crop: 0, fruit: 1, animal: 2, product: 3 };
+    ids.sort((a, b) => order[ITEMS.get(a)!.kind] - order[ITEMS.get(b)!.kind] || ITEMS.get(a)!.level - ITEMS.get(b)!.level);
+    const total = ids.reduce((s, id) => s + S.inv[id], 0);
+    const sel = invSel && S.inv[invSel] ? invSel : '';
+    const it = sel ? ITEMS.get(sel)! : null;
+    const uses = sel ? [...recipeById.values()].filter(r => r.inputs.some(([i]) => i === sel) && r.level <= S.level).map(r => r.id) : [];
+    const feeds = sel ? ANIMALS.filter(a => a.feed === sel).map(a => a.animalIcon) : [];
+    el.innerHTML = head('📦 Lager', `${total} Waren · Verkaufspreise inkl. +${Math.round(G.beautyBonus() * 100)}% Schönheitsbonus`) +
+      (it ? `<div class="sellbox">${icon(sel, true)}<div class="sb-t"><b>${esc(it.name)}</b> × ${S.inv[sel]}<br><small>Wert: ${fmt(Math.round(sellPrice(sel) * (1 + G.beautyBonus())))} 🪙/Stück${uses.length ? ' · für ' + uses.slice(0, 5).map(u => icon(u)).join('') : ''}${feeds.length ? ' · Futter für ' + feeds.join('') : ''}</small></div>
+        <div class="sb-b"><button class="btn" data-sell="1">1</button><button class="btn" data-sell="10">10</button><button class="btn warn" data-sell="all">Alle</button></div></div>` : '') +
+      (ids.length ? `<div class="invgrid">${ids.map(id => `<button class="inv${id === sel ? ' sel' : ''}" data-i="${id}">${icon(id)}<b>${S.inv[id]}</b></button>`).join('')}</div>` : '<p class="empty">Dein Lager ist leer. Ernte etwas! 🌾</p>');
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-i]').forEach(b => b.onclick = () => { audio.click(); invSel = b.dataset.i!; sheetRender!(); });
+    el.querySelectorAll<HTMLElement>('[data-sell]').forEach(b => b.onclick = () => { const v = b.dataset.sell!; G.sell(sel, v === 'all' ? S.inv[sel] : +v); });
+  });
+}
+
+// ── Aufträge ───────────────────────────────────────────────
+function openOrders() {
+  openSheet(el => {
+    const t = G.now();
+    el.innerHTML = head('📋 Auftragstafel', 'Liefere Waren an die Leute aus dem Dorf') + `<div class="orders">${S.orders.map(o => {
+      const ok = G.canDeliver(o);
+      return `<div class="order${ok ? ' ok' : ''}">
+        <div class="o-items">${o.items.map(([id, n]) => { const have = S.inv[id] || 0; return `<div class="oi${have >= n ? ' have' : ''}">${icon(id, true)}<small>${Math.min(have, n)}/${n}</small></div>`; }).join('')}</div>
+        <div class="o-rew">🪙 ${fmt(Math.round(o.coins * (1 + G.beautyBonus())))} &nbsp; ⭐ ${fmt(o.xp)}${o.gem ? ' &nbsp; 💎 1' : ''}</div>
+        <div class="o-btn"><button class="btn${ok ? ' go' : ' dis'}" data-d="${o.id}">Liefern</button><button class="btn ghost" data-x="${o.id}" title="Ablehnen">🗑️</button></div>
+      </div>`;
+    }).join('')}${S.refill.map(rt => `<div class="order wait"><div class="o-wait">🚶 Neuer Auftrag in ${Math.max(1, Math.ceil((rt - t) / 1000))}s…</div></div>`).join('')}</div>`;
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-d]').forEach(b => b.onclick = () => { const o = S.orders.find(x => x.id === +b.dataset.d!)!; if (!G.canDeliver(o)) { audio.error(); const miss = o.items.filter(([id, n]) => !G.has(id, n)).map(([id]) => ITEMS.get(id)!.name); toast('Es fehlt noch: ' + miss.join(', '), 'bad'); return; } G.deliver(o); });
+    el.querySelectorAll<HTMLElement>('[data-x]').forEach(b => b.onclick = () => { const o = S.orders.find(x => x.id === +b.dataset.x!)!; G.discard(o); });
+  }, () => S.refill.length > 0);
+}
+
+// ── Ziele ──────────────────────────────────────────────────
+let goalsTab = 'q';
+function openGoals() {
+  openSheet(el => {
+    let body = '';
+    if (goalsTab === 'q') {
+      const act = G.activeQuests();
+      const doneN = S.questsDone.length;
+      body = `<p class="small">Erledigt: ${doneN} von ${G.QUESTS.length} Zielen</p>` + act.map(q => { const p = G.questProgress(q), d = p >= q.n; return `<div class="goal${d ? ' done' : ''}"><span class="gi">${q.icon}</span><div class="gt"><b>${esc(q.text)}</b><div class="qbar"><i style="width:${p / q.n * 100}%"></i></div><small>${p}/${q.n} · 🪙 ${fmt(q.coins)} ⭐ ${fmt(q.xp)}${q.gems ? ' 💎 1' : ''}</small></div>${d ? `<button class="btn go" data-q="${q.id}">Abholen</button>` : ''}</div>`; }).join('')
+        + `<p class="small">Weitere Ziele werden freigeschaltet, sobald du diese erledigst und im Level aufsteigst.</p>`;
+    } else {
+      body = G.ACHIEVEMENTS.map(a => { const s = G.achState(a); const nx = s.next; return `<div class="goal${s.ready ? ' done' : ''}"><span class="gi">${a.icon}</span><div class="gt"><b>${a.name}</b> <span class="stars">${'★'.repeat(s.claimed)}${'☆'.repeat(a.tiers.length - s.claimed)}</span>${nx !== undefined ? `<div class="qbar"><i style="width:${Math.min(1, s.val / nx) * 100}%"></i></div><small>${fmt(s.val)} / ${fmt(nx)} · 💎 ${G.ACH_GEMS[s.claimed]}</small>` : '<small>Gemeistert! 🏆</small>'}</div>${s.ready ? `<button class="btn go" data-a="${a.id}">Abholen</button>` : ''}</div>`; }).join('');
+    }
+    el.innerHTML = head('⭐ Ziele & Erfolge') + `<div class="tabs"><button class="tab${goalsTab === 'q' ? ' on' : ''}" data-g="q">🎯 Ziele</button><button class="tab${goalsTab === 'a' ? ' on' : ''}" data-g="a">🏆 Erfolge</button><button class="tab" data-g="s">📊 Statistik</button></div>` + (goalsTab === 's' ? stats() : body);
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-g]').forEach(b => b.onclick = () => { audio.click(); goalsTab = b.dataset.g!; if (goalsTab === 's') { goalsTab = 's'; } sheetRender!(); });
+    el.querySelectorAll<HTMLElement>('[data-q]').forEach(b => b.onclick = () => { const q = G.QUESTS.find(x => x.id === b.dataset.q)!; G.claimQuest(q); });
+    el.querySelectorAll<HTMLElement>('[data-a]').forEach(b => b.onclick = () => { const a = G.ACHIEVEMENTS.find(x => x.id === b.dataset.a)!; G.claimAch(a); });
+  });
+}
+function stats() {
+  const st = S.stats;
+  const hrs = S.play / 3600000;
+  const rows: [string, string][] = [
+    ['⏱️ Spielzeit', hrs < 1 ? Math.round(hrs * 60) + ' min' : hrs.toFixed(1).replace('.', ',') + ' h'],
+    ['🌾 Geerntet', fmt(st.harvest || 0)], ['🌱 Gepflanzt', fmt(st.plant || 0)], ['🏭 Hergestellt', fmt(st.produce || 0)],
+    ['🐾 Tierprodukte', fmt(st.animal || 0)], ['🍎 Obst', fmt(st.fruit || 0)], ['📋 Aufträge', fmt(st.orders || 0)],
+    ['🪓 Gerodet', fmt(st.clear || 0)], ['🪙 Verdient', fmt(st.coins || 0)], ['📚 Verschiedene Produkte', String(st.variety || 0)],
+  ];
+  return `<div class="stats">${rows.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
+}
+
+// ── Werkzeuge ──────────────────────────────────────────────
+function openTools() {
+  openSheet(el => {
+    el.innerHTML = head('🧰 Werkzeuge') + `<div class="tools">
+      <button class="tool" data-t="move"><span>✋</span><b>Bewegen</b><small>Gebäude, Bäume & Deko umstellen</small></button>
+      <button class="tool" data-t="remove"><span>🗑️</span><b>Entfernen</b><small>Felder, Wege & Deko abbauen (30% zurück)</small></button>
+      <button class="tool" data-t="harvestall"><span>🧺</span><b>Alles ernten</b><small>Erntet alle reifen Felder & Bäume</small></button>
+      <button class="tool" data-t="replant"><span>🔁</span><b>Alles nachsäen</b><small>Leere Felder mit ${cropById.get(S.seed)!.icon} ${cropById.get(S.seed)!.name} bepflanzen</small></button>
+      <button class="tool" data-t="collect"><span>📥</span><b>Alles einsammeln</b><small>Fertige Waren & Tierprodukte abholen, Tiere füttern</small></button>
+    </div>`;
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.onclick = () => {
+      audio.click();
+      const t = b.dataset.t!;
+      if (t === 'move' || t === 'remove') { closeSheet(); setMode(t); return; }
+      if (t === 'harvestall') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'plot' && G.isRipe(e)) n += +G.harvest(e); else if (e.kind === 'tree') n += +G.harvestTree(e); } toast(n ? `${n}× geerntet!` : 'Gerade ist nichts reif', n ? 'good' : 'info'); closeSheet(); }
+      if (t === 'replant') { let n = 0; for (const e of [...S.ents]) if (e.kind === 'plot' && !e.crop && G.plant(e.x, e.y, S.seed, true)) n++; toast(n ? `${n} Felder bepflanzt` : 'Keine leeren Felder (oder zu wenig Münzen)', n ? 'good' : 'info'); closeSheet(); }
+      if (t === 'collect') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'building') n += G.collectBuilding(e); if (e.kind === 'pen') { if (G.collectPen(e)) n++; if (!e.fed) { const a = animalById.get(e.def)!; if (G.has(a.feed)) G.feedPen(e); } } } toast(n ? `${n}× eingesammelt` : 'Noch nichts fertig', n ? 'good' : 'info'); closeSheet(); }
+    });
+  });
+}
+
+// ── Gebäude ────────────────────────────────────────────────
+export function openBuilding(e: Entity) {
+  const b = buildingById.get(e.def)!;
+  openSheet(el => {
+    const t = G.now();
+    const lvl = e.lvl || 1;
+    const q = e.queue || [];
+    const slots = G.slotsOf(e);
+    const fin = G.finishCost(e);
+    const up = lvl < MAX_BUILDING_LEVEL ? buildingUpgradeCost(b, lvl) : 0;
+    const qhtml = Array.from({ length: slots }, (_, i) => {
+      const j = q[i];
+      if (!j) return `<div class="slot empty">+</div>`;
+      const it = ITEMS.get(j.r)!;
+      const done = j.t1 <= t;
+      return `<div class="slot${done ? ' done' : ''}">${icon(j.r)}${done ? '<small>✔</small>' : j.t0 <= t ? `<div class="pbar" data-t0="${j.t0}" data-t1="${j.t1}"><i></i><span></span></div>` : '<small>wartet</small>'}</div>`;
+      void it;
+    }).join('');
+    const recipes = b.recipes.map(r => {
+      const it = ITEMS.get(r.id)!;
+      const lock = r.level > S.level;
+      const can = !lock && r.inputs.every(([id, n]) => G.has(id, n));
+      return `<button class="recipe${lock ? ' locked' : ''}${can ? ' can' : ''}" data-r="${r.id}">
+        <div class="r-out">${icon(r.id, true)}</div>
+        <div class="r-t"><b>${esc(it.name)}</b>${lock ? `<small>🔒 Level ${r.level}</small>` : `<div class="r-in">${r.inputs.map(([id, n]) => `<span class="${G.has(id, n) ? 'ok' : 'no'}">${icon(id)}${S.inv[id] || 0}/${n}</span>`).join('')}</div><small>⏱ ${fmtTime(r.time * G.speedOf(e))} · ⭐${it.xp} · 🪙${fmt(sellPrice(r.id))}</small>`}</div>
+      </button>`;
+    }).join('');
+    el.innerHTML = head(`${b.sign} ${b.name}`, `Stufe ${lvl}${lvl > 1 ? ' ' + '⭐'.repeat(lvl - 1) : ''} · ${slots} Plätze · ${Math.round((1 - G.speedOf(e)) * 100)}% schneller`) +
+      `<div class="queue">${qhtml}</div>
+      <div class="rowbtns">
+        ${G.doneJobs(e).length ? `<button class="btn go" id="collect">📥 Einsammeln (${G.doneJobs(e).length})</button>` : ''}
+        ${fin ? `<button class="btn gem" id="finish">⚡ Sofort fertig · ${fin} 💎</button>` : ''}
+        ${up ? `<button class="btn${S.coins < up ? ' dis' : ''}" id="upg">⬆️ Ausbauen · ${fmt(up)} 🪙</button>` : '<span class="small">Maximale Stufe erreicht</span>'}
+      </div>
+      <div class="recipes">${recipes}</div>`;
+    wire(el);
+    const c = el.querySelector('#collect') as HTMLElement | null; if (c) c.onclick = () => G.collectBuilding(e);
+    const f = el.querySelector('#finish') as HTMLElement | null; if (f) f.onclick = () => G.instantFinish(e);
+    const u = el.querySelector('#upg') as HTMLElement | null; if (u) u.onclick = () => G.upgradeBuilding(e);
+    el.querySelectorAll<HTMLElement>('[data-r]').forEach(btn => btn.onclick = () => {
+      const r = recipeById.get(btn.dataset.r!)!;
+      if (r.level > S.level) { audio.error(); toast(`Ab Level ${r.level}`, 'bad'); return; }
+      G.enqueue(e, r.id);
+    });
+  }, (() => { let last = ''; return () => { const t = G.now(); const q = e.queue || []; const k = q.filter(j => j.t1 <= t).length + ':' + q.filter(j => j.t0 <= t).length + ':' + q.length; if (k !== last) { const first = last === ''; last = k; return !first; } return false; }; })());
+}
+
+// ── Tiere ──────────────────────────────────────────────────
+export function openPen(e: Entity) {
+  const a = animalById.get(e.def)!;
+  openSheet(el => {
+    const n = e.animals || 0;
+    const feed = ITEMS.get(a.feed)!, prod = ITEMS.get(a.product)!;
+    const fin = G.finishCost(e);
+    const ac = n < MAX_ANIMALS ? animalCost(a, n) : 0;
+    let status = '';
+    if (!e.fed) status = `<p>Deine Tiere haben Hunger! Sie fressen je 1× ${feed.icon} ${feed.name}.</p><button class="btn go big" id="feed">🍽️ Füttern (${Math.min(n, S.inv[a.feed] || 0)}/${n} ${feed.icon})</button>`;
+    else if (G.penReady(e)) status = `<button class="btn go big" id="col">📥 ${e.fed.n}× ${prod.icon} ${prod.name} einsammeln</button>`;
+    else status = `<p>${e.fed.n} ${a.animal}${e.fed.n > 1 ? 's' : ''} produzieren ${prod.icon}…</p><div class="pbar big" data-t0="${e.fed.t0}" data-t1="${e.fed.t1}"><i></i><span></span></div>${fin ? `<button class="btn gem" id="finish">⚡ Sofort fertig · ${fin} 💎</button>` : ''}`;
+    el.innerHTML = head(`${a.animalIcon} ${a.name}`, `${n} ${a.animal}${n !== 1 ? 's' : ''} · Futter: ${feed.icon} · Produkt: ${prod.icon} ${prod.name} · ${fmtTime(a.time)}`) +
+      `<div class="penbox"><div class="animals">${a.animalIcon.repeat(n)}${'<span class="ghostani">' + a.animalIcon + '</span>'.repeat(0)}</div>${status}
+      ${ac ? `<button class="btn${S.coins < ac ? ' dis' : ''}" id="buy">➕ Weiteres ${a.animal} · ${fmt(ac)} 🪙</button>` : '<p class="small">Gehege ist voll belegt.</p>'}</div>`;
+    wire(el);
+    const fd = el.querySelector('#feed') as HTMLElement | null; if (fd) fd.onclick = () => G.feedPen(e);
+    const cl = el.querySelector('#col') as HTMLElement | null; if (cl) cl.onclick = () => { G.collectPen(e); if (G.has(a.feed)) G.feedPen(e); };
+    const fi = el.querySelector('#finish') as HTMLElement | null; if (fi) fi.onclick = () => G.instantFinish(e);
+    const by = el.querySelector('#buy') as HTMLElement | null; if (by) by.onclick = () => G.buyAnimal(e);
+  }, (() => { let last = ''; return () => { const k = String(!!e.fed) + G.penReady(e); if (k !== last) { const first = last === ''; last = k; return !first; } return false; }; })());
+}
+
+// ── Info / Hindernis ──────────────────────────────────────
+export function openObstacle(e: Entity) {
+  const o = G.OBSTACLES[e.def];
+  const cost = G.clearCost(e);
+  const owned = G.isOwned(e.x, e.y);
+  openSheet(el => {
+    el.innerHTML = head(`${o.icon} ${o.name}`) + `<div class="landbox"><p>${owned ? 'Räum das weg, um Platz zu schaffen. Gibt XP und manchmal 💎.' : 'Dieses Land gehört dir noch nicht. Erweitere zuerst deinen Hof.'}</p>
+      ${owned ? `<button class="btn go big${S.coins < cost ? ' dis' : ''}" id="clr">🪓 Wegräumen · ${fmt(cost)} 🪙</button>` : `<button class="btn big" id="land">🗺️ Land ansehen</button>`}</div>`;
+    wire(el);
+    const c = el.querySelector('#clr') as HTMLElement | null; if (c) c.onclick = () => { if (G.clearObstacle(e)) closeSheet(); };
+    const l = el.querySelector('#land') as HTMLElement | null; if (l) l.onclick = () => openShop('land');
+  });
+}
+export function openLand() { openShop('land'); }
+export function openInfo(title: string, text: string) {
+  openSheet(el => { el.innerHTML = head(title) + `<div class="landbox"><p>${text}</p></div>`; wire(el); });
+}
+
+// ── Einstellungen ─────────────────────────────────────────
+function openSettings() {
+  openSheet(el => {
+    el.innerHTML = head('⚙️ Einstellungen') + `<div class="settings">
+      <label class="sw"><input type="checkbox" id="sSound" ${S.settings.sound ? 'checked' : ''}><span>🔊 Soundeffekte</span></label>
+      <label class="sw"><input type="checkbox" id="sMusic" ${S.settings.music ? 'checked' : ''}><span>🎵 Hintergrundmusik</span></label>
+      <label class="sw"><input type="checkbox" id="sDay" ${S.settings.daynight ? 'checked' : ''}><span>🌙 Tag-Nacht-Zyklus</span></label>
+      <h3>💾 Spielstand</h3>
+      <p class="small">Dein Hof wird automatisch in diesem Browser gespeichert. Mit dem Code kannst du ihn auf ein anderes Gerät mitnehmen.</p>
+      <div class="rowbtns"><button class="btn" id="exp">📤 Code kopieren</button><button class="btn" id="imp">📥 Code laden</button></div>
+      <textarea id="code" placeholder="Spielstand-Code hier einfügen…" rows="3"></textarea>
+      <h3>❓ So geht's</h3>
+      <ul class="help">
+        <li><b>Säen:</b> 🌱 wählen, dann über Felder tippen oder wischen. Reife Pflanzen mit 👆 antippen oder darüber wischen.</li>
+        <li><b>Produzieren:</b> Gebäude antippen, Rezept wählen. Fertige Waren durch Antippen einsammeln.</li>
+        <li><b>Tiere:</b> Gehege antippen zum Füttern und Einsammeln.</li>
+        <li><b>Aufträge</b> bringen am meisten Münzen & XP.</li>
+        <li><b>Kamera:</b> Mit einem Finger ziehen, mit zwei Fingern zoomen.</li>
+      </ul>
+      <h3>⚠️ Neustart</h3>
+      <button class="btn warn" id="reset">Hof zurücksetzen</button>
+      <p class="small center">Hofglück v1.0 · mit ❤️ gemacht</p>
+    </div>`;
+    wire(el);
+    (el.querySelector('#sSound') as HTMLInputElement).onchange = ev => { S.settings.sound = (ev.target as HTMLInputElement).checked; G.save(); };
+    (el.querySelector('#sMusic') as HTMLInputElement).onchange = ev => { S.settings.music = (ev.target as HTMLInputElement).checked; audio.music(S.settings.music); G.save(); };
+    (el.querySelector('#sDay') as HTMLInputElement).onchange = ev => { S.settings.daynight = (ev.target as HTMLInputElement).checked; G.save(); };
+    (el.querySelector('#exp') as HTMLElement).onclick = async () => {
+      const code = await G.exportSave(); const ta = el.querySelector('#code') as HTMLTextAreaElement; ta.value = code; ta.select();
+      try { await navigator.clipboard.writeText(code); toast('Code kopiert! 📋', 'good'); } catch { toast('Code markiert – bitte kopieren', 'info'); }
+    };
+    (el.querySelector('#imp') as HTMLElement).onclick = async () => {
+      const code = (el.querySelector('#code') as HTMLTextAreaElement).value;
+      if (await G.importSave(code)) { toast('Spielstand geladen! 🎉', 'good'); closeSheet(); } else toast('Ungültiger Code', 'bad');
+    };
+    (el.querySelector('#reset') as HTMLElement).onclick = () => confirmBox('Wirklich neu anfangen? Dein ganzer Hof geht verloren.', () => { G.resetGame(); closeSheet(); location.reload(); });
+  });
+}
+function confirmBox(text: string, yes: () => void) {
+  const m = document.getElementById('modal')!;
+  m.innerHTML = `<div class="mbox"><p>${esc(text)}</p><div class="rowbtns"><button class="btn" id="mNo">Abbrechen</button><button class="btn warn" id="mYes">Ja</button></div></div>`;
+  m.classList.remove('hidden');
+  (m.querySelector('#mNo') as HTMLElement).onclick = () => m.classList.add('hidden');
+  (m.querySelector('#mYes') as HTMLElement).onclick = () => { m.classList.add('hidden'); yes(); };
+}
+
+// ── Level-Up & Willkommen ─────────────────────────────────
+const levelQueue: number[] = [];
+export function showLevelUp(level: number) {
+  levelQueue.push(level);
+  if (levelQueue.length === 1) nextLevelUp();
+}
+function nextLevelUp() {
+  const level = levelQueue[0];
+  if (level === undefined) return;
+  const m = document.getElementById('modal')!;
+  const un = G.unlocksAt(level);
+  m.innerHTML = `<div class="mbox lvlup"><div class="burst"></div><div class="big">⭐</div><h2>Level ${level}!</h2><p>+3 💎</p>
+    ${un.length ? `<p>Neu freigeschaltet:</p><div class="unlocks">${un.map(u => `<div><span>${u.icon}</span><small>${esc(u.name)}</small></div>`).join('')}</div>` : '<p>Weiter so – dein Hof wächst!</p>'}
+    <button class="btn go big" id="mOk">Juhu!</button></div>`;
+  m.classList.remove('hidden');
+  confetti();
+  (m.querySelector('#mOk') as HTMLElement).onclick = () => { m.classList.add('hidden'); levelQueue.shift(); setTimeout(nextLevelUp, 200); };
+}
+export function showWelcome(onGo: () => void) {
+  const m = document.getElementById('modal')!;
+  m.innerHTML = `<div class="mbox welcome"><div class="big">🌻</div><h2>Willkommen auf deinem Hof!</h2>
+    <p>Hier wächst alles schnell – ohne langes Warten.</p>
+    <ul class="help">
+      <li>👆 <b>Tippe oder wische</b> über reifen Weizen zum Ernten</li>
+      <li>🌱 Mit <b>Säen</b> bepflanzt du Felder neu</li>
+      <li>📋 <b>Aufträge</b> erfüllen, 🛒 <b>Gebäude</b> bauen, 🐔 <b>Tiere</b> halten</li>
+      <li>⭐ Die <b>Ziele</b> links oben zeigen dir den Weg</li>
+    </ul>
+    <button class="btn go big" id="mOk">Los geht's!</button></div>`;
+  m.classList.remove('hidden');
+  (m.querySelector('#mOk') as HTMLElement).onclick = () => { m.classList.add('hidden'); audio.unlock(); onGo(); };
+}
+function confetti() {
+  const box = document.createElement('div'); box.className = 'confetti';
+  for (let i = 0; i < 60; i++) { const s = document.createElement('i'); s.style.left = Math.random() * 100 + '%'; s.style.background = `hsl(${Math.random() * 360},90%,60%)`; s.style.animationDelay = Math.random() * 0.6 + 's'; s.style.animationDuration = 1.8 + Math.random() * 1.4 + 's'; s.style.transform = `rotate(${Math.random() * 360}deg)`; box.appendChild(s); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 3800);
+}
