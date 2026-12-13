@@ -1,12 +1,13 @@
 import {
   CROPS, TREES, ANIMALS, BUILDINGS, DECOS, EXPANSIONS, XP_TABLE, ITEMS, MAX_ANIMALS, MAX_BUILDING_LEVEL,
-  cropById, treeById, animalById, buildingById, decoById, recipeById, PETS, petCost, EVENTS, activeEvent,
+  cropById, treeById, animalById, buildingById, decoById, recipeById, PETS, petCost, EVENTS, activeEvent, SHOP_LEVEL, shopBuildCost,
   buildingCost, buildingUpgradeCost, penCost, animalCost, treeCost, decoCost, sellPrice,
 } from './data';
 import * as G from './game';
 import { S, Entity, fmt, fmtTime } from './game';
 import { ghost, setGrid, previewSprite, timeOfDayLabel, resetActors, centerOn } from './render';
 import * as C from './cloud';
+import { openShopScreen } from './shop';
 import { audio } from './audio';
 
 // ── Modus ──────────────────────────────────────────────────
@@ -211,7 +212,7 @@ export function toast(text: string, kind: 'good' | 'bad' | 'info' = 'info') {
 // ── Sheet ──────────────────────────────────────────────────
 let sheetRender: (() => void) | null = null;
 let sheetWatch: (() => boolean) | null = null;
-function openSheet(render: (el: HTMLElement) => void, watch?: () => boolean) {
+export function openSheet(render: (el: HTMLElement) => void, watch?: () => boolean) {
   const sheet = document.getElementById('sheet')!, inner = document.getElementById('sheetIn')!;
   document.getElementById('backdrop')!.classList.remove('hidden');
   sheet.classList.remove('hidden');
@@ -260,7 +261,7 @@ function openShop(tab = 'buildings') {
   openSheet(el => {
     const owned = (k: string, d: string) => S.ents.filter(e => e.kind === k && e.def === d).length;
     let body = '';
-    if (tab === 'buildings') body = BUILDINGS.map(b => {
+    if (tab === 'buildings') body = `<button class="card special${S.level < SHOP_LEVEL ? ' locked' : ''}" data-farmshop="1"><div class="cic">🏪</div><div class="cn">Hofladen</div>${S.level < SHOP_LEVEL ? `<div class="lock">🔒 Level ${SHOP_LEVEL}</div>` : G.hasShop() ? '<div class="meta"><b>Gebaut ✔ – antippen zum Öffnen</b></div>' : `<div class="meta">Mini-Spiel: eigener Laden mit Kundschaft & Personal</div><div class="price">${fmt(shopBuildCost())} 🪙</div>`}</button>` + BUILDINGS.map(b => {
       const lock = b.level > S.level, n = owned('building', b.id);
       return card(`b:${b.id}`, b.sign, b.name, lock ? b.level : 0, n ? `<div class="meta">Besitzt du schon${n > 1 ? ' ×' + n : ''}</div>` : `<div class="meta">${b.recipes.slice(0, 4).map(r => ITEMS.get(r.id)!.icon).join(' ')}</div>`, fmt(buildingCost(b)) + ' 🪙');
     }).join('');
@@ -288,6 +289,13 @@ function openShop(tab = 'buildings') {
     el.innerHTML = head('🛒 Bauen & Kaufen') + `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab${k === tab ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>` + (tab === 'land' ? body : `<div class="grid">${body}</div>`);
     wire(el);
     el.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.onclick = () => { audio.click(); openShop(b.dataset.tab!); });
+    const fs = el.querySelector('[data-farmshop]') as HTMLElement | null;
+    if (fs) fs.onclick = () => {
+      if (S.level < SHOP_LEVEL) { audio.error(); toast(`Der Hofladen kommt ab Level ${SHOP_LEVEL}`, 'bad'); return; }
+      if (G.hasShop()) { closeSheet(); openShopScreen(); return; }
+      if (S.coins < shopBuildCost()) { audio.error(); toast('Nicht genug Münzen 🪙', 'bad'); return; }
+      audio.click(); startPlace({ kind: 'shop', def: 'farmshop' });
+    };
     el.querySelectorAll<HTMLElement>('[data-pet]').forEach(b => b.onclick = () => { const id = b.dataset.pet!; if (G.hasPet(id)) { toast('Streichle dein Haustier auf dem Hof – alle 15 Minuten gibt es eine Überraschung!', 'info'); return; } if (G.buyPet(id)) closeSheet(); });
     const bl = el.querySelector('#buyLand') as HTMLElement | null;
     if (bl) bl.onclick = () => { if (G.expand()) openShop('land'); };
@@ -442,6 +450,7 @@ export function runTool(t: string) {
   if (t === 'social') { openSocial(); return; }
   if (t === 'wheel') { closeSheet(); openWheel(); return; }
   if (t === 'inv') { openInventory(); return; }
+  if (t === 'hofladen') { if (!G.hasShop()) { toast(S.level < SHOP_LEVEL ? `Der Hofladen kommt ab Level ${SHOP_LEVEL}` : 'Bau zuerst den Hofladen (🛒 Bauen → Gebäude)', 'info'); return; } closeSheet(); openShopScreen(); return; }
   if (t === 'orders') { openOrders(); return; }
   if (t === 'shop') { openShop(lastShopTab); return; }
   if (t === 'harvestall') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'plot' && G.isRipe(e)) n += +G.harvest(e); else if (e.kind === 'tree') n += +G.harvestTree(e); } toast(n ? `${n}× geerntet!` : 'Gerade ist nichts reif', n ? 'good' : 'info'); closeSheet(); }
@@ -453,7 +462,7 @@ export function runTool(t: string) {
 const FAV_TOOLS: [string, string, string][] = [
   ['harvestall', '🧺', 'Alles ernten'], ['replant', '🔁', 'Alles nachsäen'], ['collect', '📥', 'Alles einsammeln'],
   ['move', '✋', 'Bewegen'], ['remove', '🗑️', 'Entfernen'], ['fish', '🎣', 'Angeln'], ['wheel', '🎡', 'Glücksrad'],
-  ['inv', '📦', 'Lager'], ['orders', '📋', 'Aufträge'], ['shop', '🛒', 'Bauen'], ['photo', '📸', 'Foto'], ['social', '👫', 'Freunde'],
+  ['hofladen', '🏪', 'Hofladen'], ['inv', '📦', 'Lager'], ['orders', '📋', 'Aufträge'], ['shop', '🛒', 'Bauen'], ['photo', '📸', 'Foto'], ['social', '👫', 'Freunde'],
 ];
 const MAX_FAVS = 7;
 function favInfo(id: string): { icon: string; name: string; badge?: string } | null {

@@ -3,11 +3,11 @@ import {
   cropById, treeById, animalById, buildingById, decoById, recipeById,
   buildingCost, buildingUpgradeCost, penCost, animalCost, treeCost, decoCost, expansionCost,
   price, sellPrice, MAX_ANIMALS, MAX_BUILDING_LEVEL, FARMHOUSE, plotsAt, PETS, petCost,
-  EVENTS, activeEvent, gameDate, ALL_BUILDINGS,
+  EVENTS, activeEvent, gameDate, ALL_BUILDINGS, SHOP_LEVEL, shopBuildCost,
 } from './data';
 
 // ── Typen ───────────────────────────────────────────────────
-export type Kind = 'plot' | 'tree' | 'building' | 'pen' | 'deco' | 'obstacle' | 'house';
+export type Kind = 'plot' | 'tree' | 'building' | 'pen' | 'deco' | 'obstacle' | 'house' | 'shop';
 export interface Job { r: string; t0: number; t1: number }
 export interface Entity {
   id: number; kind: Kind; def: string; x: number; y: number; w: number; h: number;
@@ -46,6 +46,19 @@ export interface State {
   ev: Record<string, { n: number; claimed: number }>;
   friends: { id: string; name: string }[];
   favs: string[]; favOpen: boolean;
+  shop: ShopState;
+}
+export interface ShopState {
+  level: number;
+  shelves: { item: string | null; n: number; auto: string | null }[];
+  staff: { cashier: number; stocker: number; crier: number };
+  rep: number;
+  extras: string[];
+  regulars: Record<string, number>;
+  today: { day: string; revenue: number; served: number; lost: number; wages: number };
+}
+export function newShopState(): ShopState {
+  return { level: 1, shelves: [], staff: { cashier: 0, stocker: 0, crier: 0 }, rep: 30, extras: [], regulars: {}, today: { day: '', revenue: 0, served: 0, lost: 0, wages: 0 } };
 }
 
 // ── Events ──────────────────────────────────────────────────
@@ -218,7 +231,7 @@ function newGameShape(): State {
 function extraDefaults() {
   return {
     daily: { last: '', streak: 0 }, wheel: { last: '' }, pets: [] as { id: string; last: number }[], farmName: 'Mein Hof',
-    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false, ev: {} as Record<string, { n: number; claimed: number }>, friends: [] as { id: string; name: string }[], favs: ['harvestall', 'replant', 'collect', 'move'], favOpen: true,
+    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false, ev: {} as Record<string, { n: number; claimed: number }>, friends: [] as { id: string; name: string }[], favs: ['harvestall', 'replant', 'collect', 'move'], favOpen: true, shop: newShopState(),
   };
 }
 export async function exportSave(): Promise<string> {
@@ -252,7 +265,7 @@ export function resetGame() { localStorage.removeItem(KEY); newGame(); save(); c
 // ── Hilfen ──────────────────────────────────────────────────
 export const has = (id: string, n = 1) => (S.inv[id] || 0) >= n;
 export const addItem = (id: string, n: number) => { S.inv[id] = (S.inv[id] || 0) + n; if (S.inv[id] <= 0) delete S.inv[id]; };
-const stat = (k: string, n = 1) => { S.stats[k] = (S.stats[k] || 0) + n; };
+export const stat = (k: string, n = 1) => { S.stats[k] = (S.stats[k] || 0) + n; };
 export const tileCenter = (x: number, y: number) => ({ x: x + 0.5, y: y + 0.5 });
 
 export function beauty() {
@@ -313,8 +326,9 @@ export function canPlace(x: number, y: number, w: number, h: number, ignore?: nu
   return true;
 }
 
-export type PlaceDef = { kind: 'building' | 'pen' | 'tree' | 'deco'; def: string };
+export type PlaceDef = { kind: 'building' | 'pen' | 'tree' | 'deco' | 'shop'; def: string };
 export function placeInfo(p: PlaceDef) {
+  if (p.kind === 'shop') return { w: 2, h: 2, cost: shopBuildCost(), gems: 0, name: 'Hofladen' };
   if (p.kind === 'building') { const b = buildingById.get(p.def)!; return { w: b.w, h: b.h, cost: buildingCost(b), gems: 0, name: b.name }; }
   if (p.kind === 'pen') { const a = animalById.get(p.def)!; return { w: 3, h: 3, cost: penCost(a), gems: 0, name: a.name }; }
   if (p.kind === 'tree') { const t = treeById.get(p.def)!; return { w: 1, h: 1, cost: treeCost(t), gems: 0, name: t.name }; }
@@ -339,6 +353,7 @@ export function buyPlace(p: PlaceDef, x: number, y: number): boolean {
   const t = now();
   const base = { def: p.def, x, y, w: info.w, h: info.h };
   if (p.kind === 'building') addEnt({ ...base, kind: 'building', lvl: 1, queue: [] });
+  else if (p.kind === 'shop') { addEnt({ ...base, kind: 'shop' }); stat('shop:built'); }
   else if (p.kind === 'pen') addEnt({ ...base, kind: 'pen', animals: 3, fed: null });
   else if (p.kind === 'tree') { const tr = treeById.get(p.def)!; addEnt({ ...base, kind: 'tree', t0: t, ready: t + tr.grow * 1000 }); stat('tree:' + p.def); }
   else { addEnt({ ...base, kind: 'deco' }); stat('deco'); }
@@ -368,7 +383,7 @@ export function removeAt(x: number, y: number): boolean {
     if (inMap(x, y) && S.ground[y * MAP + x]) { S.ground[y * MAP + x] = 0; sound('click'); changed(); return true; }
     return false;
   }
-  if (e.kind === 'house' || e.kind === 'obstacle') return false;
+  if (e.kind === 'house' || e.kind === 'obstacle' || e.kind === 'shop') return false;
   const r = refundValue(e);
   removeEnt(e);
   if (r) earn(r, { x: e.x + e.w / 2, y: e.y + e.h / 2 });
@@ -675,6 +690,10 @@ export const QUESTS: Quest[] = (() => {
     }
     for (const t of TREES) if (t.level === L) add(L, `Pflanze 2× ${t.name}`, '🌳', 'own', 'tree:' + t.id, 2);
     EXPANSIONS.forEach((e, i) => { if (i > 0 && e.level === L) add(L, `Erweitere deinen Hof auf ${e.size}×${e.size}`, '🗺️', 'land', 'land', i); });
+    if (L === SHOP_LEVEL) { add(L, 'Baue den Hofladen', '🏪', 'count', 'shop:built', 1); add(L, 'Bediene 5 Kunden im Hofladen', '🛎️', 'count', 'shop:served', 5); }
+    if (L === 7) add(L, 'Stelle eine Kassiererin ein', '👩‍💼', 'count', 'shop:hire', 1);
+    if (L > SHOP_LEVEL && L % 4 === 0) add(L, `Bediene ${10 + L} Kunden im Hofladen`, '🛎️', 'count', 'shop:served', 10 + L);
+    if (L === 9) add(L, 'Baue den Hofladen auf Stufe 2 aus', '🏪', 'count', 'shop:upgrade', 1);
     if (L % 2 === 0) add(L, `Erfülle ${3 + Math.floor(L / 6)} Aufträge`, '📋', 'count', 'orders', 3 + Math.floor(L / 6));
     if (L % 5 === 0) add(L, `Räume ${3 + Math.floor(L / 10)} Hindernisse weg`, '🪓', 'count', 'clear', 3 + Math.floor(L / 10));
     for (const d of DECOS) if (d.level === L && !d.path && !d.gems && !d.event) add(L, `Platziere: ${d.name}`, '🌸', 'own', 'deco:' + d.id, 1);
@@ -729,6 +748,7 @@ export const ACHIEVEMENTS = [
   { id: 'coins', name: 'Kaufmann', icon: '🪙', key: 'coins', tiers: [1e3, 2e4, 2e5, 2e6, 2e7] },
   { id: 'variety', name: 'Sammler', icon: '📚', key: 'variety', tiers: [5, 20, 40, 65, 95] },
   { id: 'plant', name: 'Säemann', icon: '🌱', key: 'plant', tiers: [50, 300, 1500, 6000, 25000] },
+  { id: 'shop', name: 'Ladenbesitzer', icon: '🏪', key: 'shop:served', tiers: [25, 150, 600, 2500, 10000] },
 ];
 export const ACH_GEMS = [2, 4, 6, 10, 15];
 export function achState(a: typeof ACHIEVEMENTS[number]) {
@@ -816,6 +836,7 @@ export function applyWheel(idx: number) {
 }
 
 // ── Haustiere ──────────────────────────────────────────────
+export const hasShop = () => S.ents.some(e => e.kind === 'shop');
 export const hasPet = (id: string) => S.pets.some(p => p.id === id);
 export function buyPet(id: string): boolean {
   const p = PETS.find(x => x.id === id)!;

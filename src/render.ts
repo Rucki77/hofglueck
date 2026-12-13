@@ -2,8 +2,9 @@ import { MAP, cropById, treeById, animalById, buildingById, decoById, ITEMS, EXP
 import { S, Entity, LAKE, isWater, landBounds, entAt, doneJobs, penReady, isRipe, now, PATHS, nextExpansion, inMap, weather, season, fmtClock } from './game';
 import {
   TW, TH, SS, Sprite, grassTile, soilTile, pathTile, cropSprite, treeSprite, obstacleSprite, buildingSprite, houseSprite,
-  penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso, petSprite, farmerSprite, SEASON,
+  penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso, petSprite, farmerSprite, SEASON, farmShopSprite,
 } from './sprites';
+import { shopBubble, shopCustomersWaiting } from './shop';
 
 export const cam = { x: 0, y: 0, z: 0.6 };
 let W = 0, H = 0, DPR = 1;
@@ -513,6 +514,12 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       break;
     }
     case 'obstacle': draw(obstacleSprite(e.def, !!e.flip), w.x, w.y); break;
+    case 'shop': {
+      draw(farmShopSprite(), w.x, w.y);
+      const bb = shopBubble();
+      if (bb) bubble(w.x, w.y - 190, bb, t, bb === '🛎️' ? '×' + shopCustomersWaiting() : undefined, bb === '📦');
+      break;
+    }
     case 'house': {
       draw(houseSprite(), w.x, w.y);
       chimneySmoke(e.id, w.x + 12, w.y - 92, 0.55);
@@ -843,6 +850,7 @@ export function previewSprite(kind: string, def: string): (() => Sprite) | null 
   if (kind === 'tree') return () => treeSprite(def, 1);
   if (kind === 'deco') { const d = decoById.get(def)!; if (d.path || d.kind === 'balloon') return null; return () => decoSprite(def, 0); }
   if (kind === 'house') return () => houseSprite();
+  if (kind === 'shop') return () => farmShopSprite();
   return null;
 }
 export { isWater, EXPANSIONS };

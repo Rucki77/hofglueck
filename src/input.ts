@@ -4,6 +4,7 @@ import { S, Entity, entAt, fmtTime } from './game';
 import { ui, setMode, updateModeChip, openBuilding, openPen, openObstacle, openLand, openInfo, toast, confirmPlace, confirmMove, sheetOpen, openFishing } from './ui';
 import { cropById, treeById, decoById, animalById, buildingById } from './data';
 import { audio } from './audio';
+import { openShopScreen } from './shop';
 
 type Gest = 'none' | 'pending' | 'pan' | 'swipe' | 'pinch' | 'ghost';
 const ptrs = new Map<number, { x: number; y: number }>();
@@ -176,12 +177,12 @@ function tap(px: number, py: number) {
   }
   if (ui.mode === 'remove') {
     if (!e) { G.removeAt(t.x, t.y); return; }
-    if (e.kind === 'house' || e.kind === 'obstacle') { toast(e.kind === 'house' ? 'Dein Bauernhaus bleibt stehen 🏡' : 'Hindernisse räumst du mit 👆 weg', 'info'); return; }
+    if (e.kind === 'house' || e.kind === 'obstacle' || e.kind === 'shop') { toast(e.kind === 'house' ? 'Dein Bauernhaus bleibt stehen 🏡' : e.kind === 'shop' ? 'Der Hofladen bleibt – du kannst ihn aber verschieben ✋' : 'Hindernisse räumst du mit 👆 weg', 'info'); return; }
     if (e.kind === 'building' || e.kind === 'pen') { removeConfirm(e); return; }
     G.removeAt(t.x, t.y); return;
   }
   if (ui.mode === 'seed') {
-    if (e && (e.kind === 'building' || e.kind === 'pen' || e.kind === 'tree' || e.kind === 'obstacle' || e.kind === 'house')) { handTap(e); return; }
+    if (e && (e.kind === 'building' || e.kind === 'pen' || e.kind === 'tree' || e.kind === 'obstacle' || e.kind === 'house' || e.kind === 'shop')) { handTap(e); return; }
     return; // Wischen hat's schon erledigt
   }
   if (e) handTap(e);
@@ -218,6 +219,7 @@ function handTap(e: Entity) {
       audio.animal(e.def); openPen(e); return;
     }
     case 'obstacle': audio.click(); openObstacle(e); return;
+    case 'shop': openShopScreen(); return;
     case 'house': {
       audio.click();
       const hrs = S.play / 3600000;

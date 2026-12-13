@@ -1317,3 +1317,23 @@ export function farmerSprite(frame: number): Sprite {
     ell(g, 0, -53, 12, 3.4, '#e8c56b'); ell(g, 0, -56, 6.5, 4, '#f0d27f'); g.fillStyle = '#c0392b'; g.fillRect(-6.3, -55.5, 12.6, 1.8);
   }, 0.8);
 }
+
+// ── Hofladen-Gebäude ───────────────────────────────────────
+export function farmShopSprite(): Sprite {
+  return sprite('farmshop', 290, 300, 145, 210, g => {
+    const h = drawHouse(g, { w: 2, d: 2, H: 46, R: 30, wall: '#f6e3c2', roof: '#2e7d32', windows: 2, trim: '#8d5a3b', planks: true });
+    awning(g, h.u0 + 0.02, h.u1 - 0.02, h.v1, 34, 0.16, '#2e7d32', '#fff7e6', 8);
+    // Kisten mit Ware vor dem Laden
+    const crate = (u: number, v: number, cols: string[]) => {
+      const p = (a: number, b: number, z: number) => iso(u + a, v + b, z);
+      poly(g, [p(-0.12, 0.1, 0), p(0.12, 0.1, 0), p(0.12, 0.1, 12), p(-0.12, 0.1, 12)], '#b07a45');
+      poly(g, [p(0.12, 0.1, 0), p(0.12, -0.1, 0), p(0.12, -0.1, 12), p(0.12, 0.1, 12)], '#8d5a3b');
+      const [x, y] = p(0, 0, 12);
+      for (let i = 0; i < 5; i++) ball(g, x - 8 + i * 4, y - 2 - (i % 2) * 2, 3.4, cols[i % cols.length], 0.45);
+    };
+    crate(h.u0 + 0.2, h.v1 + 0.22, ['#e53935', '#c62828']);
+    crate(h.u0 + 0.55, h.v1 + 0.22, ['#fb8c00', '#ffa726']);
+    crate(h.u1 - 0.2, h.v1 + 0.22, ['#7cb342', '#9ccc65']);
+    signBoard(g, ...iso(h.u1 + 0.1, h.v1 + 0.05, 0), '🏪', 15);
+  }, 1.2, true);
+}

@@ -46,3 +46,12 @@ Die XP-Kurve wird nicht von Hand gesetzt, sondern aus einem Spielermodell abgele
 - Vite + TypeScript, kein Framework; Canvas 2D mit Sprite-Cache und Sichtbarkeits-Culling.
 - Speicherstand in `localStorage`, Export/Import als komprimierter Code.
 - Statisches Hosting (Vercel).
+
+## Mini-Spiel Hofladen
+- Ab Level 6 baubar, eigener Laden-Screen. Verkauft wird nur, solange das Spiel geöffnet ist.
+- Regaltypen: Holzregal (Obst & Gemüse), Kühltheke (Eier, Milch, Milchprodukte), Feinkosttheke (Backwaren & Hofprodukte).
+- Kundschaft nimmt 1–3 Waren und stellt sich an; Geduld in der Schlange ca. 50–65 s (Extras verlängern sie). Wer zu lange wartet, geht und kostet Ruf.
+- Ladenpreis ≈ 1,4 × Warenwert (Markt: 0,8 ×). Erfüllte Wünsche (Sprechblase) bringen 25 % Trinkgeld.
+- Personal: Kassiererin (Laden läuft dann auch, während man auf dem Hof ist), Lagerist (füllt automatisch nach), Marktschreier (mehr Kundschaft). Löhne pro Minute ≈ 6 % des erwarteten Umsatzes je Stufe.
+- 5 Ladenstufen (3 → 10 Regale), 6 Extras, Ruf 1–5 Sterne, 6 Stammkunden mit Herzen (5 Herzen = +10 💎 und Dauer-Trinkgeld).
+- Der Laden ist durch die Warenmenge begrenzt und ergänzt die Aufträge, statt die 100-Stunden-Kurve zu verkürzen.

@@ -319,3 +319,21 @@ body.visiting .favbar { display: none !important; }
 .backdrop { z-index: 5; }
 .sheet { z-index: 6; }
 .modechip > span { white-space: nowrap; }
+
+/* Hofladen */
+.shopscreen { position: fixed; inset: 0; z-index: 4; background: #3f2a1a; }
+.shopscreen canvas { position: absolute; inset: 0; touch-action: none; }
+.shop-top { position: absolute; top: calc(8px + var(--sat)); left: 8px; right: 8px; display: flex; align-items: center; gap: 8px; }
+.shop-title { flex: 1; display: flex; flex-direction: column; color: #fff8e8; line-height: 1.1; text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+.shop-title b { font-size: 18px; }
+.shop-title small { font-size: 13px; color: #ffd76a; letter-spacing: 1px; }
+.shop-info { position: absolute; top: calc(58px + var(--sat)); left: 50%; transform: translateX(-50%); padding: 5px 12px; background: rgba(255,248,232,.92); border-radius: 12px; font-size: 12.5px; white-space: nowrap; max-width: calc(100vw - 16px); overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 0 rgba(0,0,0,.2); }
+.shop-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(8px + var(--sab)); display: flex; gap: 6px; padding: 6px; background: linear-gradient(#a4723f, #7b4f2a); border: 3px solid #5d3a1d; border-radius: 22px; box-shadow: 0 6px 0 rgba(50,28,10,.45); }
+.shop-bar .tb { width: 76px; }
+body.inshop #ui .top, body.inshop #ui .quests, body.inshop #ui .toolbar, body.inshop #ui .favbar, body.inshop #ui .modechip { display: none !important; }
+.toasts { z-index: 7; }
+.modal { z-index: 10; }
+.card.special { border-color: #7cc04b; background: linear-gradient(#fff, #f2ffe8); }
+.goal.staff .btn small { font-size: 11px; font-weight: 600; }
+.hearts { font-size: 12px; letter-spacing: -1px; }
+#ui { z-index: 5; }

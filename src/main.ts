@@ -9,6 +9,7 @@ import { ITEMS } from './data';
 import { buildUI, refreshHUD, toast, showLevelUp, showWelcome, showDaily, showGifts, showConflict, visitById } from './ui';
 import * as C from './cloud';
 import { initInput, inertia } from './input';
+import { shopTick, shopFrame, shopOpen } from './shop';
 import { audio } from './audio';
 import { setSeason } from './sprites';
 
@@ -41,7 +42,8 @@ function loop() {
   G.tick();
   G.flushChange();
   inertia(dt);
-  frame();
+  shopTick(dt);
+  if (shopOpen()) shopFrame(); else frame();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -64,7 +66,7 @@ setInterval(() => { if (G.dailyPending() && document.getElementById('modal')!.cl
 
 // Debug-Zugriff für Tests (nur mit #debug in der URL)
 if (location.hash.includes('debug')) {
-  Promise.all([import('./render'), import('./data')]).then(([R, D]) => { (window as any).HG = { G, R, D }; });
+  Promise.all([import('./render'), import('./data'), import('./shop')]).then(([R, D, SH]) => { (window as any).HG = { G, R, D, SH }; });
 }
 
 // Offline-Unterstützung (nicht in der Einzeldatei-Version)

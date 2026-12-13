@@ -475,3 +475,61 @@ export function gameDate() {
   return q ? new Date(q + 'T12:00:00') : new Date();
 }
 export const activeEvent = () => EVENTS.find(e => eventActive(e)) || null;
+
+// ── Hofladen ────────────────────────────────────────────────
+export const SHOP_LEVEL = 6;
+export const shopBuildCost = () => price(SHOP_LEVEL, 0.3);
+export type ShelfType = 'regal' | 'kuehl' | 'theke';
+export const SHELF_TYPES: Record<ShelfType, { name: string; icon: string; text: string }> = {
+  regal: { name: 'Holzregal', icon: '🧺', text: 'Obst & Gemüse' },
+  kuehl: { name: 'Kühltheke', icon: '🧊', text: 'Eier, Milch & Milchprodukte' },
+  theke: { name: 'Feinkosttheke', icon: '🥐', text: 'Backwaren & Hofprodukte' },
+};
+// Regale je Ladenstufe (1–5)
+export const SHOP_SHELVES: ShelfType[][] = [
+  ['regal', 'regal', 'kuehl'],
+  ['regal', 'regal', 'kuehl', 'theke', 'regal'],
+  ['regal', 'regal', 'kuehl', 'theke', 'regal', 'kuehl', 'theke'],
+  ['regal', 'regal', 'kuehl', 'theke', 'regal', 'kuehl', 'theke', 'regal', 'theke'],
+  ['regal', 'regal', 'kuehl', 'theke', 'regal', 'kuehl', 'theke', 'regal', 'theke', 'kuehl'],
+];
+export const SHOP_MAX_LEVEL = 5;
+export const shopCapacity = (lvl: number) => 8 + lvl * 3;
+export const shopMaxCustomers = (lvl: number) => 3 + lvl;
+export const shopUpgradeCost = (lvl: number) => price(SHOP_LEVEL + lvl * 7, 0.45 + lvl * 0.25);
+export const SHOP_UPGRADE_LEVEL = [0, 9, 14, 22, 32]; // Spielerlevel für Ladenstufe 2..5 (Index = aktuelle Stufe)
+const DAIRY = new Set(['butter', 'cheese', 'cream', 'yogurt', 'goatcheese', 'vanillaice', 'strawberryice', 'chocoice', 'sundae', 'blueberryice']);
+export function shelfAccepts(t: ShelfType, id: string) {
+  const it = ITEMS.get(id); if (!it) return false;
+  if (t === 'regal') return it.kind === 'crop' || it.kind === 'fruit';
+  if (t === 'kuehl') return it.kind === 'animal' || DAIRY.has(id);
+  return it.kind === 'product' && !DAIRY.has(id);
+}
+export const shopPrice = (id: string, stars: number) => Math.max(2, Math.round(ITEMS.get(id)!.value * 1.4 * (1 + 0.04 * (stars - 1))));
+export interface StaffDef { id: 'cashier' | 'stocker' | 'crier'; name: string; icon: string; text: string; level: number; perLevel: string[] }
+export const STAFF: StaffDef[] = [
+  { id: 'cashier', name: 'Kassiererin Marie', icon: '👩‍💼', level: 7, text: 'Kassiert selbstständig – dann läuft der Laden auch, während du auf dem Hof bist.', perLevel: ['1 Artikel / 1,8 s', '1 Artikel / 1,2 s', '1 Artikel / 0,8 s'] },
+  { id: 'stocker', name: 'Lagerist Paul', icon: '👷', level: 10, text: 'Füllt Regale mit der eingestellten Ware aus deinem Lager nach.', perLevel: ['prüft alle 12 s', 'prüft alle 7 s', 'prüft alle 4 s'] },
+  { id: 'crier', name: 'Marktschreier Fritz', icon: '📣', level: 12, text: 'Lockt mehr Kundschaft in den Laden.', perLevel: ['+25 % Kundschaft', '+50 % Kundschaft', '+75 % Kundschaft'] },
+];
+export const staffHireCost = (st: StaffDef, lvl: number) => price(st.level + lvl * 6, 0.12 * Math.pow(2.2, lvl));
+// Erwarteter Ladenumsatz pro Minute (Mischung aus Waren des Levels) – Löhne ≈ 6 % davon je Stufe
+export function shopExpectedPerMin(L: number) { let best = 5; for (const c of CROPS) if (c.level <= L) best = c.sell; return best * 1.4 * 0.6 * 5.8 * 1.9; }
+export const staffWage = (st: StaffDef, lvl: number, playerLevel: number) => lvl <= 0 ? 0 : Math.max(1, Math.round(shopExpectedPerMin(playerLevel) * 0.06 * lvl * (st.id === 'cashier' ? 1 : 0.8)));
+export const SHOP_EXTRAS = [
+  { id: 'flowers', name: 'Blumen am Eingang', icon: '💐', level: 6, shop: 1, text: '+10 % Geduld', hours: 0.08 },
+  { id: 'radio', name: 'Radio mit Musik', icon: '📻', level: 8, shop: 1, text: '+10 % Geduld', hours: 0.12 },
+  { id: 'board', name: 'Werbetafel an der Straße', icon: '🪧', level: 10, shop: 2, text: '+15 % Kundschaft', hours: 0.18 },
+  { id: 'coffee', name: 'Kaffee-Ecke', icon: '☕', level: 16, shop: 3, text: '+20 % Geduld', hours: 0.25 },
+  { id: 'kids', name: 'Kinderecke', icon: '🧸', level: 24, shop: 4, text: '+1 Kundenplatz, mehr Ruf', hours: 0.35 },
+  { id: 'scale', name: 'Digitale Kasse', icon: '💳', level: 30, shop: 5, text: 'Du kassierst 2 Artikel pro Tipp', hours: 0.45 },
+];
+export const shopExtraCost = (e: typeof SHOP_EXTRAS[number]) => price(e.level, e.hours);
+export const REGULARS = [
+  { id: 'hilde', name: 'Oma Hilde', face: '👵', favs: ['cake', 'cookies', 'xmascookies', 'bread', 'egg'], look: { body: '#9c27b0', hair: '#e0e0e0', hat: '' } },
+  { id: 'kurt', name: 'Bauer Kurt', face: '👨‍🌾', favs: ['bread', 'potato', 'milk', 'cheese'], look: { body: '#4e7d3a', hair: '#6d4c41', hat: '#c9a227' } },
+  { id: 'lena', name: 'Lena', face: '👧', favs: ['strawberry', 'smoothie', 'applejuice', 'cherry', 'yogurt'], look: { body: '#ff8a80', hair: '#ffb74d', hat: '' } },
+  { id: 'benno', name: 'Pfarrer Benno', face: '👨‍🦳', favs: ['wine', 'grapejuice', 'honey', 'bread'], look: { body: '#37474f', hair: '#bdbdbd', hat: '' } },
+  { id: 'becker', name: 'Familie Becker', face: '👨‍👩‍👧', favs: ['milk', 'egg', 'carrot', 'corn', 'butter'], look: { body: '#1e88e5', hair: '#3e2723', hat: '' } },
+  { id: 'gertrud', name: 'Tante Gertrud', face: '👩‍🦰', favs: ['honey', 'strawberryjam', 'lavender', 'candle', 'rose'], look: { body: '#ef6c00', hair: '#d84315', hat: '#f8bbd0' } },
+];
