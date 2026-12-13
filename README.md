@@ -20,7 +20,8 @@ Weitere Funktionen:
 - 🌦️ Wetter (Regen lässt Pflanzen schneller wachsen, danach Regenbogen) und Tag-Nacht-Zyklus
 - ❄️ Jahreszeiten nach echtem Datum und Events: Weihnachtsmarkt, Osterfest, Pfälzer Weinfest
 - 🏪 Hofladen als Mini-Spiel (ab Level 6): Regale befüllen, Kundschaft abkassieren, Personal einstellen, Laden ausbauen, Stammkunden gewinnen
-- 🏭 Betriebe mit Lieferkette für jedes Gebäude und Gehege: vier eigene Arbeitsstationen (z. B. Nester absuchen → Eier prüfen → Kartons packen → ausliefern), erst alles von Hand, dann Personal, Maschinen, Vorarbeiterin und automatische Lieferkette
+- 🚶 Betriebsgelände als kleines Tycoon-Spiel (Mühle, Bäckerei, Hühnerstall): Spielfigur per Joystick steuern, ernten, zu Maschinen tragen, Lieferwagen beladen; Bauplätze für Mitarbeiter, Maschinen, Förderbänder
+- 🏭 Betriebe mit Lieferkette (übrige Gebäude) für jedes Gebäude und Gehege: vier eigene Arbeitsstationen (z. B. Nester absuchen → Eier prüfen → Kartons packen → ausliefern), erst alles von Hand, dann Personal, Maschinen, Vorarbeiterin und automatische Lieferkette
 - ⏱️ Countdowns auf dem Hof und eine einblendbare ⭐ Favoritenleiste
 - 🎣 Angeln am See, 🐴 Lieferkutsche, 🧩 Sammlungen, 📸 Fotomodus, 🏡 eigener Hofname
 - ☁️ Cloud-Speicher, Höfe besuchen und Geschenke schicken
@@ -47,6 +48,8 @@ Technik: Vite + TypeScript, Canvas-2D-Rendering. Alle Grafiken werden zur Laufze
 | `src/ui.ts` | HUD und Menüs |
 | `src/input.ts` | Touch-/Maussteuerung |
 | `src/audio.ts` | Synthetisierte Soundeffekte und Musik |
+| `src/yard.ts` | Betriebsgelände: Spielfigur, Joystick, Tragen, Maschinen, Bauplätze, Mitarbeiter |
+| `src/yarddata.ts` | Aufbau der Gelände (Mühle, Bäckerei, Hühnerstall) |
 | `src/biz.ts` | Betriebe: Lieferkette, Personal, Maschinen, Ausbau, Betriebs-Screen |
 | `src/bizdata.ts` | Stationen, Personal und Maschinen je Gebäude/Gehege, Kosten |
 | `src/stations.ts` | 16 Handgriff-Spiele der Arbeitsstationen |

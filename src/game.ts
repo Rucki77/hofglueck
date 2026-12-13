@@ -17,7 +17,9 @@ export interface Entity {
   animals?: number; fed?: { n: number; t0: number; t1: number } | null; // Tiere
   flip?: boolean;
   biz?: BizState;                          // Betrieb (Lieferkette)
+  yard?: YardState;                        // Betriebsgelände (Tycoon)
 }
+export interface YardState { built: string[]; paid: Record<string, number>; pile: Record<string, { in: Record<string, number>; out: number; t: number }>; truck: number; up: Record<string, number>; made: number }
 export interface BizState { lvl: number; rec: string; buf: string[][]; pts: number[]; staff: number[]; mach: number[]; fore: number; link: boolean; made: number }
 export interface Order { id: number; items: [string, number][]; coins: number; xp: number; gem: boolean }
 export interface Quest {

@@ -14,6 +14,8 @@ import { MECHS, MECH_HELP, Mech, K, MW, MH } from './stations';
 import { emojiCanvas } from './sprites';
 import { openSheet, closeSheet, toast, icon } from './ui';
 import { audio } from './audio';
+import { YARDS } from './yarddata';
+import { openYard, yardBackground } from './yard';
 
 interface Rec { id: string; inputs: [string, number][]; level: number }
 const FOREMAN = 'Vorarbeiterin Inge|👷‍♀️';
@@ -79,7 +81,18 @@ function autoRate(e: Entity, i: number) {
   return b.mach[i] ? 1 / MACHINE_SECS : 0;
 }
 const outValue = (e: Entity) => ITEMS.get(getBiz(e).rec)?.value || 5;
-export const bizBackground = (e: Entity) => !!e.biz && e.biz.fore > 0 && fullyAuto(e);
+export const bizBackground = (e: Entity) => YARDS[e.def] ? yardBackground(e) : !!e.biz && e.biz.fore > 0 && fullyAuto(e);
+// Rückerstattung, wenn ein alter Betrieb zum Gelände umgebaut wird
+export function bizRefund(e: Entity): number {
+  const b = e.biz; if (!b) return 0;
+  const Lv = defLevel(e); let sum = 0;
+  for (let l = 1; l < b.lvl; l++) sum += bizUpgradeCost(Lv, l);
+  for (const s of b.staff) for (let l = 0; l < s; l++) sum += workerCost(Lv, l);
+  b.mach.forEach((m, i) => { if (m) sum += machineCost(Lv, i); });
+  if (b.fore) sum += foremanCost(Lv);
+  for (const q of b.buf) for (const id of q) G.addItem(id, 1);
+  return sum;
+}
 
 // ── Ablauf ─────────────────────────────────────────────────
 function pull(e: Entity) {
@@ -172,7 +185,7 @@ function tickEnt(e: Entity, dt: number, active: boolean) {
 }
 export function bizTick(dt: number) {
   if (G.visiting || document.hidden) return;
-  for (const e of S.ents) if (e.biz && hasBiz(e)) tickEnt(e, dt, open && cur === e);
+  for (const e of S.ents) if (e.biz && hasBiz(e) && !YARDS[e.def]) tickEnt(e, dt, open && cur === e);
 }
 
 // ── Bildschirm ─────────────────────────────────────────────
@@ -214,6 +227,7 @@ function kFor(e: Entity, i: number): K {
 }
 
 export function openBiz(e: Entity) {
+  if (YARDS[e.def]) { openYard(e); return; }
   if (!hasBiz(e)) return;
   if (e.kind === 'pen' && !(e.animals || 0)) { toast('Hol dir zuerst ein paar Tiere ins Gehege', 'info'); return; }
   getBiz(e);

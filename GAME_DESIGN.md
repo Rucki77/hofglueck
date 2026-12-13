@@ -67,3 +67,14 @@ Jedes Gebäude und jedes Gehege hat einen eigenen Betrieb (Knopf „🏭 Betrieb
 - **Automatische Lieferkette (Stufe 5):** Der Betrieb stellt selbst auf das Produkt um, das andere Betriebe, der Hofladen oder Aufträge gerade brauchen.
 - Die normale Produktion per Warteschlange bleibt zusätzlich erhalten. Rohstoffe werden in beiden Fällen gleich verbraucht.
 - Produktionszeiten der Warteschlange: halbiert (Rezepte mind. 15 s), Tierprodukte 40 % schneller.
+
+## Betriebsgelände (Tycoon) – Mühle, Bäckerei, Hühnerstall
+Statt der Stationsleiste gibt es hier ein eigenes Gelände mit Spielfigur:
+- **Steuerung:** Finger auflegen und ziehen (Joystick). Über Felder und an Kisten laufen = aufnehmen, an Maschinen = abgeben und Fertiges abholen. Ein gelber Pfeil zeigt den nächsten Schritt.
+- **Rohstoffe:** eigenes Feld, das von selbst nachwächst (nie Stillstand) plus Lagerkiste mit Ware aus dem Hoflager.
+- **Ketten:** Mühle: Weizen → Mahlwerk → Absackstation → Lieferwagen. Bäckerei: Mehl → Knetmaschine → Backofen → Brotkörbe → Lieferwagen. Hühnerstall: Weizen → Futtertrog → Hühner legen Eier → Packtisch → Lieferwagen.
+- **Lieferwagen:** fährt bei voller Ladung (oder nach kurzer Pause) und bringt die Ware ins Hoflager.
+- **Bauplätze mit Preisschild:** Draufstellen, bis bezahlt ist: Mitarbeiter (tragen selbst), zweite Maschinen, Förderbänder, Dünger, Wassertränke, Vorarbeiterin (Gelände läuft weiter, während man auf dem Hof ist).
+- **Verbessern:** Tragkraft, Laufschuhe, Maschinen ölen, Personal schulen.
+- **Selbst anpacken:** An Maschinen öffnet 🎮 das passende Handgriff-Spiel als Turbo.
+- Alte Betriebe dieser drei Gebäude werden beim ersten Öffnen umgebaut, die Ausgaben dafür werden erstattet.

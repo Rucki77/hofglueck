@@ -352,3 +352,9 @@ body.inbiz #ui .top, body.inbiz #ui .quests, body.inbiz #ui .toolbar, body.inbiz
 .chainbox > div small { display: block; color: #8d6e4a; font-weight: 700; margin-bottom: 2px; }
 .chainbox > div p { margin: 0; line-height: 1.35; }
 .chainbox .arrow { flex: 0 0 auto; font-size: 18px; color: #c9a227; }
+
+/* Betriebsgelände */
+.ydturbo { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 6; padding: 10px 22px; font-size: 17px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.ydover { position: fixed; left: 0; right: 0; top: 92px; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+.ydover-top { pointer-events: auto; display: flex; gap: 10px; align-items: center; background: rgba(255,248,232,.95); border-radius: 14px; padding: 6px 8px 6px 14px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+.yardscreen .shop-info small { font-size: 12px; color: #7b5e3b; }

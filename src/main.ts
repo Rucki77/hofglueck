@@ -11,6 +11,7 @@ import * as C from './cloud';
 import { initInput, inertia } from './input';
 import { shopTick, shopFrame, shopOpen } from './shop';
 import { bizOpen, bizFrame, bizTick } from './biz';
+import { yardOpen, yardFrame, yardTick } from './yard';
 import { audio } from './audio';
 import { setSeason } from './sprites';
 
@@ -44,7 +45,7 @@ function loop() {
   G.flushChange();
   inertia(dt);
   shopTick(dt);
-  bizTick(dt); if (bizOpen()) bizFrame(); else if (shopOpen()) shopFrame(); else frame();
+  bizTick(dt); yardTick(dt); if (yardOpen()) yardFrame(); else if (bizOpen()) bizFrame(); else if (shopOpen()) shopFrame(); else frame();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -67,7 +68,7 @@ setInterval(() => { if (G.dailyPending() && document.getElementById('modal')!.cl
 
 // Debug-Zugriff für Tests (nur mit #debug in der URL)
 if (location.hash.includes('debug')) {
-  Promise.all([import('./render'), import('./data'), import('./shop'), import('./biz'), import('./bizdata'), import('./ui')]).then(([R, D, SH, BZ, BD, UI]) => { (window as any).HG = { G, R, D, SH, BZ, BD, UI }; });
+  Promise.all([import('./render'), import('./data'), import('./shop'), import('./biz'), import('./bizdata'), import('./ui'), import('./yard')]).then(([R, D, SH, BZ, BD, UI, YD]) => { (window as any).HG = { G, R, D, SH, BZ, BD, UI, YD }; });
 }
 
 // Offline-Unterstützung (nicht in der Einzeldatei-Version)
