@@ -73,6 +73,7 @@ export function buildUI() {
   grab.addEventListener('pointerup', () => { sheet.style.transform = ''; if (dy > 80) closeSheet(); sy = 0; });
   refreshHUD();
   updateFavbar();
+  initSheetGuard();
   setInterval(liveUpdate, 250);
 }
 
@@ -195,6 +196,7 @@ function liveUpdate() {
     const bar = el.querySelector('i'); if (bar) (bar as HTMLElement).style.width = p * 100 + '%';
     const lab = el.querySelector('span'); if (lab) lab.textContent = t >= t1 ? 'Fertig!' : fmtTime((t1 - t) / 1000);
   });
+  document.querySelectorAll<HTMLElement>('[data-cd]').forEach(el => { el.textContent = String(Math.max(1, Math.ceil((+el.dataset.cd! - t) / 1000))); });
   // Panels neu zeichnen, wenn etwas fertig wurde
   if (sheetRender && sheetWatch && sheetWatch()) sheetRender();
   document.getElementById('tod')!.textContent = G.weather.kind === 'sun' ? timeOfDayLabel() : G.WEATHER_ICON[G.weather.kind];
@@ -211,13 +213,28 @@ export function toast(text: string, kind: 'good' | 'bad' | 'info' = 'info') {
 
 // ── Sheet ──────────────────────────────────────────────────
 let sheetRender: (() => void) | null = null;
+let sheetPointerDown = false, sheetPending = false;
+function initSheetGuard() {
+  const sheet = document.getElementById('sheet')!;
+  sheet.addEventListener('pointerdown', () => { sheetPointerDown = true; }, true);
+  const release = () => {
+    if (!sheetPointerDown) return;
+    sheetPointerDown = false;
+    // erst nach dem Klick-Ereignis neu zeichnen
+    setTimeout(() => { if (sheetPending && sheetRender) { sheetPending = false; sheetRender(); } }, 30);
+  };
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+}
 let sheetWatch: (() => boolean) | null = null;
 export function openSheet(render: (el: HTMLElement) => void, watch?: () => boolean) {
   const sheet = document.getElementById('sheet')!, inner = document.getElementById('sheetIn')!;
   document.getElementById('backdrop')!.classList.remove('hidden');
   sheet.classList.remove('hidden');
   requestAnimationFrame(() => sheet.classList.add('open'));
-  sheetRender = () => { const sc = inner.scrollTop; const tabs = inner.querySelector('.tabs'); const tsc = tabs ? tabs.scrollLeft : 0; render(inner); inner.scrollTop = sc; const t2 = inner.querySelector('.tabs'); if (t2) t2.scrollLeft = tsc; };
+  const doRender = () => { const sc = inner.scrollTop; const tabs = inner.querySelector('.tabs'); const tsc = tabs ? tabs.scrollLeft : 0; render(inner); inner.scrollTop = sc; const t2 = inner.querySelector('.tabs'); if (t2) t2.scrollLeft = tsc; };
+  // Nie neu zeichnen, während ein Finger auf dem Fenster liegt – sonst gehen Klicks verloren
+  sheetRender = () => { if (sheetPointerDown) { sheetPending = true; return; } doRender(); };
   sheetWatch = watch || null;
   inner.scrollTop = 0;
   render(inner);
@@ -354,7 +371,7 @@ function openOrders() {
           <div class="o-rew">🪙 ${fmt(Math.round(o.coins * (1 + G.beautyBonus())))} &nbsp; ⭐ ${fmt(o.xp)}${o.gem ? ' &nbsp; 💎 1' : ''}</div>
           <div class="o-btn"><button class="btn${ok ? ' go' : ' dis'}" data-d="${o.id}">Liefern</button><button class="btn ghost" data-x="${o.id}" title="Ablehnen">🗑️</button></div>
         </div>`;
-      }).join('')}${S.refill.map(rt => `<div class="order wait"><div class="o-wait">🚶 Neuer Auftrag in ${Math.max(1, Math.ceil((rt - t) / 1000))}s…</div></div>`).join('')}</div>`;
+      }).join('')}${S.refill.map(rt => `<div class="order wait"><div class="o-wait">🚶 Neuer Auftrag in <span data-cd="${rt}">${Math.max(1, Math.ceil((rt - t) / 1000))}</span>s…</div></div>`).join('')}</div>`;
     } else if (S.level < G.CART_LEVEL) {
       body = `<div class="landbox"><div class="cic big">🐴</div><p>Die Lieferkutsche kommt ab <b>Level ${G.CART_LEVEL}</b> auf deinen Hof. Sie nimmt große Ladungen mit und bringt dafür 💎.</p></div>`;
     } else {
@@ -378,7 +395,7 @@ function openOrders() {
     el.querySelectorAll<HTMLElement>('[data-x]').forEach(b => b.onclick = () => { const o = S.orders.find(x => x.id === +b.dataset.x!)!; G.discard(o); });
     el.querySelectorAll<HTMLElement>('[data-crate]').forEach(b => b.onclick = () => G.fillCrate(+b.dataset.crate!));
     const sc = el.querySelector('#sendCart') as HTMLElement | null; if (sc) sc.onclick = () => { if (!G.sendCart()) { audio.error(); toast('Erst alle Kisten füllen', 'bad'); } else confetti(); };
-  }, (() => { let last = ''; return () => { const c = S.cart; const k = S.refill.length + ':' + (c && c.back && c.back <= G.now() ? 'back' : ''); if (k !== last) { const f = last === ''; last = k; return !f; } return S.refill.length > 0 && ordersTab === 'board'; }; })());
+  }, (() => { let last = ''; return () => { const c = S.cart; const k = S.refill.length + ':' + (c && c.back && c.back <= G.now() ? 'back' : ''); if (k !== last) { const f = last === ''; last = k; return !f; } return false; }; })());
 }
 
 // ── Ziele ──────────────────────────────────────────────────

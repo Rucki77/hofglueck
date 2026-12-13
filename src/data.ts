@@ -100,7 +100,7 @@ export const TREES: TreeDef[] = [
 
 // ── Tiere ───────────────────────────────────────────────────
 const A = (id: string, name: string, animal: string, animalIcon: string, level: number, feed: string, product: string, productName: string, productIcon: string, time: number, ground: AnimalDef['ground'], shed: string, roof: string): AnimalDef =>
-  ({ id, name, animal, animalIcon, level, feed, product, productName, productIcon, time, ground, shed, roof });
+  ({ id, name, animal, animalIcon, level, feed, product, productName, productIcon, time: Math.max(20, Math.round(time * 0.6)), ground, shed, roof });
 
 export const ANIMALS: AnimalDef[] = [
   A('chicken', 'Hühnerstall', 'Huhn', '🐔', 3, 'wheat', 'egg', 'Ei', '🥚', 40, 'straw', '#c0533a', '#7a3b2e'),
@@ -121,7 +121,8 @@ export const ANIMALS: AnimalDef[] = [
 type R = [id: string, name: string, icon: string, badge: string | undefined, inputs: [string, number][], time: number, level: number];
 const B = (id: string, name: string, level: number, style: BStyle, wall: string, roof: string, sign: string, recipes: R[]): BuildingDef => ({
   id, name, level, style, wall, roof, sign, w: 2, h: 2,
-  recipes: recipes.map(([rid, rname, icon, badge, inputs, time, lvl]) => ({ id: rid, name: rname, icon, badge, inputs, time, level: Math.max(lvl, level), building: id })),
+  // Produktionszeiten bewusst kurz: ~50 % der ursprünglichen Planung, mindestens 15 s
+  recipes: recipes.map(([rid, rname, icon, badge, inputs, time, lvl]) => ({ id: rid, name: rname, icon, badge, inputs, time: Math.max(15, Math.round(time * 0.5)), level: Math.max(lvl, level), building: id })),
 });
 
 export const BUILDINGS: BuildingDef[] = [
