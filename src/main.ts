@@ -9,10 +9,12 @@ import { ITEMS } from './data';
 import { buildUI, refreshHUD, toast, showLevelUp, showWelcome, showDaily } from './ui';
 import { initInput, inertia } from './input';
 import { audio } from './audio';
+import { setSeason } from './sprites';
 
 const fresh = !G.load();
 if (fresh) { G.newGame(); G.save(); }
 
+setSeason(G.season());
 buildUI();
 const canvas = document.getElementById('world') as HTMLCanvasElement;
 initRender(canvas);

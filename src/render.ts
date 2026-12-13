@@ -1,8 +1,8 @@
-import { MAP, cropById, treeById, animalById, buildingById, decoById, ITEMS, EXPANSIONS } from './data';
+import { MAP, cropById, treeById, animalById, buildingById, decoById, ITEMS, EXPANSIONS, activeEvent } from './data';
 import { S, Entity, LAKE, isWater, landBounds, entAt, doneJobs, penReady, isRipe, now, PATHS, nextExpansion, inMap, weather, season } from './game';
 import {
   TW, TH, SS, Sprite, grassTile, soilTile, pathTile, cropSprite, treeSprite, obstacleSprite, buildingSprite, houseSprite,
-  penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso, petSprite, farmerSprite,
+  penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso, petSprite, farmerSprite, SEASON,
 } from './sprites';
 
 export const cam = { x: 0, y: 0, z: 0.6 };
@@ -150,7 +150,7 @@ const clouds = Array.from({ length: 5 }, (_, i) => ({ fx: Math.random() * MAP * 
 
 const blotches = (() => {
   let seed = 99; const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  return Array.from({ length: 70 }, () => ({ fx: -6 + r() * (MAP + 12), fy: -6 + r() * (MAP + 12), r: 2.5 + r() * 4.5, c: r() < 0.5 ? 'rgba(255,255,200,0.07)' : 'rgba(30,80,20,0.07)' }));
+  return Array.from({ length: 70 }, () => ({ fx: -6 + r() * (MAP + 12), fy: -6 + r() * (MAP + 12), r: 2.5 + r() * 4.5, c: r() < 0.5 ? 'rgba(255,255,220,0.07)' : 'rgba(40,70,60,0.06)' }));
 })();
 // ── Wald-Rand ─────────────────────────────────────────────
 const forest: { fx: number; fy: number; k: number }[] = [];
@@ -220,7 +220,8 @@ export function frame() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   // Hintergrund
-  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#6aa84a'); bg.addColorStop(1, '#5d9a40');
+  const bgc = SEASON === 'winter' ? ['#dfe9ee', '#d3e0e7'] : SEASON === 'autumn' ? ['#93a845', '#869b3d'] : ['#6aa84a', '#5d9a40'];
+  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, bgc[0]); bg.addColorStop(1, bgc[1]);
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
   // Sichtbarer Kachelbereich
@@ -387,9 +388,17 @@ function drawLake(t: number) {
   const { cx, cy, rx, ry } = LAKE;
   ctx.fillStyle = '#d9c48f'; ctx.beginPath(); ctx.ellipse(cx, cy, rx + 0.35, ry + 0.35, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#c7ae73'; ctx.beginPath(); ctx.ellipse(cx, cy, rx + 0.12, ry + 0.12, 0, 0, 7); ctx.fill();
+  const frozen = SEASON === 'winter';
   const gr = ctx.createRadialGradient(cx - 1, cy - 1, 0.3, cx, cy, Math.max(rx, ry));
-  gr.addColorStop(0, '#7fd6f2'); gr.addColorStop(0.7, '#3d9bcc'); gr.addColorStop(1, '#2a77a8');
+  if (frozen) { gr.addColorStop(0, '#f2fbff'); gr.addColorStop(0.7, '#c4e4f2'); gr.addColorStop(1, '#a6d2e8'); }
+  else { gr.addColorStop(0, '#7fd6f2'); gr.addColorStop(0.7, '#3d9bcc'); gr.addColorStop(1, '#2a77a8'); }
   ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.fill();
+  if (frozen) {
+    ctx.strokeStyle = 'rgba(120,170,200,0.5)'; ctx.lineWidth = 0.04;
+    for (let i = 0; i < 7; i++) { const a = i * 0.9; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 0.5, cy + Math.sin(a) * 0.4); ctx.lineTo(cx + Math.cos(a + 0.3) * rx * 0.6, cy + Math.sin(a + 0.2) * ry * 0.6); ctx.lineTo(cx + Math.cos(a) * rx * 0.85, cy + Math.sin(a) * ry * 0.85); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(cx - 2 + i, cy - 1 + (i % 2) * 1.5, 0.8, 0.3, 0.4, 0, 7); ctx.fill(); }
+    ctx.restore(); return;
+  }
   // Glitzern
   ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.05;
   for (let i = 0; i < 14; i++) {
@@ -462,6 +471,7 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
     case 'house': {
       draw(houseSprite(), w.x, w.y);
       chimneySmoke(e.id, w.x + 12, w.y - 92, 0.55);
+      if (activeEvent()?.id === 'xmas') fairyLights(w.x, w.y, t);
       break;
     }
     case 'building': {
@@ -529,6 +539,27 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       break;
     }
   }
+}
+function fairyLights(wx: number, wy: number, t: number) {
+  const pts: [number, number][] = [[-176, -60], [0, 28], [88, -70]];
+  const cols = ['#ff5252', '#ffd740', '#69f0ae', '#40c4ff', '#e040fb'];
+  ctx.save();
+  for (let seg = 0; seg < 2; seg++) {
+    const [ax, ay] = pts[seg], [bx, by] = pts[seg + 1];
+    const n = 14;
+    ctx.strokeStyle = 'rgba(40,40,40,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) { const tt = i / n; const s = worldToScreen(wx + ax + (bx - ax) * tt, wy + ay + (by - ay) * tt + Math.sin(tt * Math.PI * n / 2) * 3 + 4); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); }
+    ctx.stroke();
+    for (let i = 0; i <= n; i++) {
+      const tt = i / n; const s = worldToScreen(wx + ax + (bx - ax) * tt, wy + ay + (by - ay) * tt + Math.sin(tt * Math.PI * n / 2) * 3 + 6);
+      const on = Math.sin(t * 3 + i * 1.7 + seg) > -0.3;
+      ctx.fillStyle = cols[(i + seg) % 5]; ctx.globalAlpha = on ? 1 : 0.35;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 2.6 * cam.z + 1, 0, 7); ctx.fill();
+      if (on) { ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(s.x, s.y, 6 * cam.z + 2, 0, 7); ctx.fill(); }
+    }
+  }
+  ctx.restore();
 }
 function sparkle(wx: number, wy: number, t: number) {
   const s = worldToScreen(wx, wy);
@@ -642,6 +673,17 @@ function drawWeather(dt: number, t: number, wall: number) {
         ctx.moveTo(x, y); ctx.lineTo(x - 4 * d.s, y + 16 * d.s);
       }
       ctx.stroke();
+    }
+  }
+  if ((SEASON === 'autumn' || SEASON === 'spring') && wetAlpha < 0.5) {
+    const cols = SEASON === 'autumn' ? ['#e07a2f', '#c94f2a', '#e8b23a'] : ['#f8bbd0', '#ffffff', '#f48fb1'];
+    for (let i = 0; i < 18; i++) {
+      const d = drops[i];
+      d.y += dt * 0.05 * d.s; d.x += (Math.sin(t * 1.3 + d.ph) * 0.02 + 0.015) * dt;
+      if (d.y > 1.05) { d.y = -0.05; d.x = Math.random(); }
+      const x = (((d.x % 1) + 1) % 1) * W, y = d.y * H;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t * 2 + d.ph); ctx.fillStyle = cols[i % 3]; ctx.globalAlpha = 0.85;
+      ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.6, 0, 0, 7); ctx.fill(); ctx.restore();
     }
   }
   // Regenbogen

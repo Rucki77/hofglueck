@@ -1,6 +1,6 @@
 import {
   CROPS, TREES, ANIMALS, BUILDINGS, DECOS, EXPANSIONS, XP_TABLE, ITEMS, MAX_ANIMALS, MAX_BUILDING_LEVEL,
-  cropById, treeById, animalById, buildingById, decoById, recipeById, PETS, petCost,
+  cropById, treeById, animalById, buildingById, decoById, recipeById, PETS, petCost, EVENTS, activeEvent,
   buildingCost, buildingUpgradeCost, penCost, animalCost, treeCost, decoCost, sellPrice,
 } from './data';
 import * as G from './game';
@@ -159,14 +159,23 @@ export function refreshHUD(withSheet = true) {
 function renderQuests() {
   const el = document.getElementById('quests')!;
   const qs = G.activeQuests();
-  const html = qs.map(q => {
+  const ev = activeEvent();
+  let evHtml = '';
+  if (ev) {
+    const st = G.eventState(ev.id), goal = ev.milestones[st.claimed];
+    const ready = goal !== undefined && st.n >= goal;
+    evHtml = `<div class="q ev${ready ? ' done' : ''}" data-ev="1"><span class="qi">${ev.icon}</span><div class="qt"><div><b>${ev.name}</b></div><div class="qbar"><i style="width:${goal ? Math.min(1, st.n / goal) * 100 : 100}%"></i></div></div><span class="qn">${ready ? '🎁' : goal ? `${st.n}/${goal}` : '✔'}</span></div>`;
+  }
+  const html = evHtml + qs.map(q => {
     const p = G.questProgress(q), done = p >= q.n;
     return `<div class="q${done ? ' done' : ''}" data-q="${q.id}"><span class="qi">${q.icon}</span><div class="qt"><div>${esc(q.text)}</div><div class="qbar"><i style="width:${(p / q.n) * 100}%"></i></div></div><span class="qn">${done ? '🎁' : `${p}/${q.n}`}</span></div>`;
   }).join('');
   if (el.dataset.h === html) return;
   el.dataset.h = html;
   el.innerHTML = html;
-  el.querySelectorAll<HTMLElement>('.q').forEach(d => d.onclick = () => {
+  const evEl = el.querySelector('[data-ev]') as HTMLElement | null;
+  if (evEl) evEl.onclick = () => { audio.click(); openEvent(); };
+  el.querySelectorAll<HTMLElement>('.q[data-q]').forEach(d => d.onclick = () => {
     const q = G.QUESTS.find(x => x.id === d.dataset.q)!;
     if (G.questProgress(q) >= q.n) G.claimQuest(q);
     else toast(`${q.text} · Belohnung: ${fmt(q.coins)} 🪙, ${fmt(q.xp)} ⭐${q.gems ? ', 1 💎' : ''}`, 'info');
@@ -255,7 +264,7 @@ function openShop(tab = 'buildings') {
       return card(`a:${a.id}`, a.animalIcon, a.name, lock ? a.level : 0, `<div class="meta">Futter ${ITEMS.get(a.feed)!.icon} → ${a.productIcon} · ${fmtTime(a.time)}</div>`, fmt(penCost(a)) + ' 🪙');
     }).join('');
     if (tab === 'trees') body = TREES.map(t => card(`t:${t.id}`, t.icon, t.name, t.level > S.level ? t.level : 0, `<div class="meta">${t.yield}× ${t.icon} alle ${fmtTime(t.cycle)}</div>`, fmt(treeCost(t)) + ' 🪙')).join('');
-    if (tab === 'deco') body = DECOS.filter(d => !d.path).map(d => card(`d:${d.id}`, decoIcon(d.kind), d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty}${d.w > 1 ? ' · 2×2' : ''}</div>`, d.gems ? d.gems + ' 💎' : fmt(decoCost(d)) + ' 🪙')).join('');
+    if (tab === 'deco') body = DECOS.filter(d => !d.path && !d.event).map(d => card(`d:${d.id}`, decoIcon(d.kind), d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty}${d.w > 1 ? ' · 2×2' : ''}</div>`, d.gems ? d.gems + ' 💎' : fmt(decoCost(d)) + ' 🪙')).join('');
     if (tab === 'paths') body = DECOS.filter(d => d.path).map(d => card(`d:${d.id}`, '🟫', d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty} · wische zum Legen</div>`, fmt(decoCost(d)) + ' 🪙')).join('');
     if (tab === 'pets') body = PETS.map(p => {
       const own = G.hasPet(p.id), lock = p.level > S.level;
@@ -292,7 +301,7 @@ function card(k: string, ic: string, name: string, lockLvl: number, meta: string
   return `<button class="card${lockLvl ? ' locked' : ''}" data-k="${k}"><div class="cic">${ic}</div><div class="cn">${esc(name)}</div>${lockLvl ? `<div class="lock">🔒 Level ${lockLvl}</div>` : meta + `<div class="price">${price}</div>`}</button>`;
 }
 function decoIcon(kind: string) {
-  return ({ fence: '🪵', flowerbed: '🌷', haybale: '🌾', shrub: '🌳', scarecrow: '🎃', bench: '🪑', hedge: '🌿', lantern: '🏮', oak: '🌳', well: '⛲', birdhouse: '🐦', birch: '🌳', gnome: '🧙', barrel: '🛢️', pine: '🌲', wheelbarrow: '🛒', tulips: '🌷', picnic: '🧺', fountain: '⛲', sakura: '🌸', swing: '🎠', stonewall: '🧱', rosearch: '🌹', pond: '🐸', statue: '🗿', gazebo: '⛩️', windwheel: '🌬️', willow: '🌳', hives: '🐝', wingert: '🍇', lighthouse: '🗼', balloon: '🎈', goldstatue: '🏆', rainbow: '🌈', unicornfountain: '🦄' } as Record<string, string>)[kind] || '✨';
+  return ({ snowman: '⛄', xmastree: '🎄', gifts: '🎁', sleigh: '🛷', xmasstar: '⭐', easterbunny: '🐰', eggtree: '🌳', easterbasket: '🧺', dubbetable: '🥛', winearbor: '🍇', festtent: '🎪', fence: '🪵', flowerbed: '🌷', haybale: '🌾', shrub: '🌳', scarecrow: '🎃', bench: '🪑', hedge: '🌿', lantern: '🏮', oak: '🌳', well: '⛲', birdhouse: '🐦', birch: '🌳', gnome: '🧙', barrel: '🛢️', pine: '🌲', wheelbarrow: '🛒', tulips: '🌷', picnic: '🧺', fountain: '⛲', sakura: '🌸', swing: '🎠', stonewall: '🧱', rosearch: '🌹', pond: '🐸', statue: '🗿', gazebo: '⛩️', windwheel: '🌬️', willow: '🌳', hives: '🐝', wingert: '🍇', lighthouse: '🗼', balloon: '🎈', goldstatue: '🏆', rainbow: '🌈', unicornfountain: '🦄' } as Record<string, string>)[kind] || '✨';
 }
 
 // ── Lager ──────────────────────────────────────────────────
@@ -611,4 +620,42 @@ function openWheel() {
     };
   };
   render();
+}
+
+
+// ── Event ─────────────────────────────────────────────────
+export function openEvent() {
+  const ev = activeEvent();
+  if (!ev) return;
+  openSheet(el => {
+    const b = buildingById.get(ev.building)!;
+    const st = G.eventState(ev.id);
+    const own = S.ents.some(e => e.kind === 'building' && e.def === b.id);
+    const to = `${ev.to[1]}.${ev.to[0]}.`;
+    const decos = DECOS.filter(d => d.event === ev.id);
+    const ms = ev.milestones.map((m, i) => { const r = G.eventReward(i); const got = i < st.claimed, ready = i === st.claimed && st.n >= m; return `<div class="ms${got ? ' got' : ready ? ' ready' : ''}"><b>${m}</b><small>${r.gems} 💎<br>${fmt(r.coins)} 🪙</small>${ready ? '<button class="btn go" data-ms="1">Holen</button>' : got ? '<span>✔</span>' : ''}</div>`; }).join('');
+    el.innerHTML = head(`${ev.icon} ${ev.name}`, `Nur bis ${to} · ${ev.text}`) +
+      `<h3 class="evh">1. Stand bauen</h3>
+      <div class="grid"><button class="card" data-evb="1"><div class="cic">${b.sign}</div><div class="cn">${b.name}</div><div class="meta">${b.recipes.map(r => ITEMS.get(r.id)!.icon).join(' ')}</div>${own ? '<div class="meta"><b>Gebaut ✔ – antippen zum Öffnen</b></div>' : `<div class="price">${fmt(G.placeInfo({ kind: 'building', def: b.id }).cost)} 🪙</div>`}</button></div>
+      <h3 class="evh">2. Leckereien herstellen: ${st.n} gemacht</h3>
+      <div class="msrow">${ms}</div>
+      <h3 class="evh">3. Festliche Deko (nur jetzt!)</h3>
+      <div class="grid">${decos.map(d => card(`d:${d.id}`, decoIcon(d.kind), d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty}</div>`, d.gems ? d.gems + ' 💎' : fmt(decoCost(d)) + ' 🪙')).join('')}</div>`;
+    wire(el);
+    (el.querySelector('[data-evb]') as HTMLElement).onclick = () => {
+      const e = S.ents.find(x => x.kind === 'building' && x.def === b.id);
+      if (e) { openBuilding(e); return; }
+      if (S.level < b.level) { toast(`Ab Level ${b.level}`, 'bad'); return; }
+      if (S.coins < G.placeInfo({ kind: 'building', def: b.id }).cost) { audio.error(); toast('Nicht genug Münzen 🪙', 'bad'); return; }
+      startPlace({ kind: 'building', def: b.id });
+    };
+    const msb = el.querySelector('[data-ms]') as HTMLElement | null; if (msb) msb.onclick = () => G.claimEventMilestone(ev.id);
+    el.querySelectorAll<HTMLElement>('[data-k]').forEach(btn => btn.onclick = () => {
+      const id = btn.dataset.k!.split(':')[1]; const d = decoById.get(id)!;
+      if (d.level > S.level) { audio.error(); toast(`Ab Level ${d.level}`, 'bad'); return; }
+      const info = G.placeInfo({ kind: 'deco', def: id });
+      if (S.coins < info.cost || S.gems < info.gems) { audio.error(); toast(info.gems ? 'Nicht genug Edelsteine 💎' : 'Nicht genug Münzen 🪙', 'bad'); return; }
+      startPlace({ kind: 'deco', def: id });
+    });
+  });
 }

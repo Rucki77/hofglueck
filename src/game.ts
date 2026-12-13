@@ -3,6 +3,7 @@ import {
   cropById, treeById, animalById, buildingById, decoById, recipeById,
   buildingCost, buildingUpgradeCost, penCost, animalCost, treeCost, decoCost, expansionCost,
   price, sellPrice, MAX_ANIMALS, MAX_BUILDING_LEVEL, FARMHOUSE, plotsAt, PETS, petCost,
+  EVENTS, activeEvent, gameDate, ALL_BUILDINGS,
 } from './data';
 
 // ── Typen ───────────────────────────────────────────────────
@@ -42,6 +43,7 @@ export interface State {
   fish: { last: number };
   cloud: { id: string; key: string; last: number } | null;
   pwaHint: boolean;
+  ev: Record<string, { n: number; claimed: number }>;
 }
 
 // ── Events ──────────────────────────────────────────────────
@@ -185,7 +187,7 @@ function newGameShape(): State {
 function extraDefaults() {
   return {
     daily: { last: '', streak: 0 }, wheel: { last: '' }, pets: [] as { id: string; last: number }[], farmName: 'Mein Hof',
-    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false,
+    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false, ev: {} as Record<string, { n: number; claimed: number }>,
   };
 }
 export async function exportSave(): Promise<string> {
@@ -423,6 +425,8 @@ export function collectBuilding(e: Entity): number {
     const it = ITEMS.get(j.r)!;
     addItem(j.r, 1); xp += it.xp;
     stat('produce:' + j.r); stat('produce');
+    const evb = buildingById.get(e.def)!.event;
+    if (evb) { S.ev[evb] = S.ev[evb] || { n: 0, claimed: 0 }; S.ev[evb].n++; }
     if (!S.stats['seen:' + j.r]) { S.stats['seen:' + j.r] = 1; stat('variety'); }
     emit({ t: 'float', x: at.x - 0.3 + i * 0.3, y: at.y - 1 - i * 0.25, text: `+1 ${it.icon}` });
     emit({ t: 'collect', id: j.r, x: at.x, y: at.y - 1, n: 1 });
@@ -555,7 +559,8 @@ function sources(): { id: string; w: number; cls: 'crop' | 'fruit' | 'animal' | 
   const owned = new Set(S.ents.map(e => e.kind + ':' + e.def));
   for (const t of TREES) if (owned.has('tree:' + t.id)) out.push({ id: t.fruit, w: 1.5, cls: 'fruit' });
   for (const a of ANIMALS) if (owned.has('pen:' + a.id)) out.push({ id: a.product, w: 2, cls: 'animal' });
-  for (const b of BUILDINGS) if (owned.has('building:' + b.id)) for (const r of b.recipes) {
+  const ae = activeEvent();
+  for (const b of ALL_BUILDINGS) if (owned.has('building:' + b.id) && (!b.event || b.event === ae?.id)) for (const r of b.recipes) {
     if (r.level > L) continue;
     // nur wenn alle Zutaten erreichbar sind
     const ok = r.inputs.every(([id]) => reachable(id, owned));
@@ -635,7 +640,7 @@ export const QUESTS: Quest[] = (() => {
     EXPANSIONS.forEach((e, i) => { if (i > 0 && e.level === L) add(L, `Erweitere deinen Hof auf ${e.size}×${e.size}`, '🗺️', 'land', 'land', i); });
     if (L % 2 === 0) add(L, `Erfülle ${3 + Math.floor(L / 6)} Aufträge`, '📋', 'count', 'orders', 3 + Math.floor(L / 6));
     if (L % 5 === 0) add(L, `Räume ${3 + Math.floor(L / 10)} Hindernisse weg`, '🪓', 'count', 'clear', 3 + Math.floor(L / 10));
-    for (const d of DECOS) if (d.level === L && !d.path && !d.gems) add(L, `Platziere: ${d.name}`, '🌸', 'own', 'deco:' + d.id, 1);
+    for (const d of DECOS) if (d.level === L && !d.path && !d.gems && !d.event) add(L, `Platziere: ${d.name}`, '🌸', 'own', 'deco:' + d.id, 1);
     if (L % 3 === 1) add(L, `Ernte insgesamt ${40 + L * 6} Pflanzen`, '🧺', 'count', 'harvest', 40 + L * 6);
   }
   return q;
@@ -704,6 +709,21 @@ export function claimAch(a: typeof ACHIEVEMENTS[number]) {
   sound('quest'); changed(); return true;
 }
 export const claimableCount = () => activeQuests().filter(q => questProgress(q) >= q.n).length + ACHIEVEMENTS.filter(a => achState(a).ready).length;
+
+// ── Events ─────────────────────────────────────────────────
+export function eventState(id: string) { return S.ev[id] || { n: 0, claimed: 0 }; }
+export function eventReward(i: number) { return { gems: [3, 5, 8, 12, 20][i] || 5, coins: price(S.level, [0.1, 0.2, 0.35, 0.5, 0.8][i] || 0.3) }; }
+export function claimEventMilestone(id: string): boolean {
+  const ev = EVENTS.find(e => e.id === id)!;
+  const st = eventState(id);
+  const goal = ev.milestones[st.claimed];
+  if (goal === undefined || st.n < goal) return false;
+  const r = eventReward(st.claimed);
+  S.ev[id] = { n: st.n, claimed: st.claimed + 1 };
+  S.gems += r.gems; S.coins += r.coins;
+  toast(`${ev.icon} Event-Belohnung: +${r.gems} 💎 +${fmt(r.coins)} 🪙`, 'good');
+  sound('levelup'); changed(); return true;
+}
 
 // ── Tagesbonus & Glücksrad ─────────────────────────────────
 export const today = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -814,7 +834,7 @@ export function turnInCollection(id: string): boolean {
 
 // ── Jahreszeit & Wetter ────────────────────────────────────
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
-export function season(d = new Date()): Season {
+export function season(d = gameDate()): Season {
   const m = d.getMonth();
   return m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn';
 }

@@ -28,11 +28,11 @@ export interface RecipeDef {
 export type BStyle = 'mill' | 'bakery' | 'dairy' | 'stall' | 'house' | 'watermill' | 'barn' | 'cellar' | 'pagoda' | 'smokehouse' | 'greenhouse' | 'tower';
 export interface BuildingDef {
   id: string; name: string; level: number; style: BStyle; wall: string; roof: string; sign: string;
-  w: number; h: number; recipes: RecipeDef[];
+  w: number; h: number; recipes: RecipeDef[]; event?: string;
 }
 export interface DecoDef {
   id: string; name: string; level: number; kind: string; w: number; h: number;
-  beauty: number; hours: number; gems?: number; color?: string; color2?: string; path?: boolean;
+  beauty: number; hours: number; gems?: number; color?: string; color2?: string; path?: boolean; event?: string;
 }
 export interface ItemDef {
   id: string; name: string; icon: string; badge?: string; value: number; xp: number; level: number;
@@ -266,6 +266,41 @@ export const BUILDINGS: BuildingDef[] = [
   ]),
 ];
 
+// ── Events (zeitlich begrenzt) ─────────────────────────────
+export interface EventDef { id: string; name: string; icon: string; from: [number, number]; to: [number, number]; text: string; building: string; milestones: number[] }
+export const EVENTS: EventDef[] = [
+  { id: 'xmas', name: 'Weihnachtsmarkt', icon: '🎄', from: [11, 25], to: [1, 6], building: 'xmasstall', milestones: [10, 30, 60, 120, 200],
+    text: 'Auf dem Hof duftet es nach Plätzchen! Bau den Weihnachtsmarktstand, backe Leckereien und liefere sie für Extra-Belohnungen.' },
+  { id: 'easter', name: 'Osterfest', icon: '🐣', from: [3, 15], to: [4, 25], building: 'easterstall', milestones: [10, 30, 60, 120, 200],
+    text: 'Der Osterhase ist da! Färbe Eier, backe Osterkuchen und schmücke deinen Hof.' },
+  { id: 'wine', name: 'Pfälzer Weinfest', icon: '🍇', from: [9, 1], to: [10, 31], building: 'winestall', milestones: [10, 30, 60, 120, 200],
+    text: 'Weinlese in der Pfalz! Mit Zwiebelkuchen, Federweißem und Grumbeersupp wird gefeiert.' },
+];
+const EB = (id: string, name: string, ev: string, wall: string, roof: string, sign: string, recipes: R[]): BuildingDef => ({ ...B(id, name, 3, 'stall', wall, roof, sign, recipes), event: ev });
+export const EVENT_BUILDINGS: BuildingDef[] = [
+  EB('xmasstall', 'Weihnachtsmarktstand', 'xmas', '#8d5a3b', '#c62828', '🎄', [
+    ['xmascookies', 'Plätzchen', '🍪', '🎄', [['wheat', 3], ['egg', 1]], 40, 3],
+    ['bakedcorn', 'Gebrannte Maiskolben', '🌽', '🔥', [['corn', 3]], 45, 3],
+    ['stollen', 'Christstollen', '🍞', '❄️', [['flour', 2], ['butter', 1], ['egg', 1]], 90, 8],
+    ['bakedapple', 'Bratapfel', '🍎', '🔥', [['apple', 2], ['sugar', 1]], 70, 15],
+    ['gingerbread', 'Lebkuchenherz', '🍪', '❤️', [['flour', 2], ['honey', 1]], 90, 16],
+    ['kidspunch', 'Kinderpunsch', '🍹', '🎄', [['cherry', 2], ['sugar', 1]], 70, 17],
+    ['maroni', 'Heiße Maroni', '🌰', '🔥', [['chestnut', 3]], 60, 20],
+  ]),
+  EB('easterstall', 'Osterstand', 'easter', '#f8bbd0', '#81c784', '🐣', [
+    ['paintedeggs', 'Bunte Eier', '🥚', '🎨', [['egg', 3]], 40, 3],
+    ['easterlamb', 'Osterlamm', '🍰', '🐑', [['wheat', 3], ['egg', 2]], 60, 4],
+    ['carrotcake', 'Rüblikuchen', '🍰', '🥕', [['carrot', 3], ['flour', 1], ['egg', 1]], 80, 6],
+    ['easterbraid', 'Osterzopf', '🥨', '🐣', [['flour', 2], ['butter', 1], ['egg', 1]], 90, 9],
+  ]),
+  EB('winestall', 'Weinfeststand', 'wine', '#c9a27e', '#7b1f3a', '🍇', [
+    ['grumbeersupp', 'Grumbeersupp', '🍲', '🥔', [['potato', 3], ['carrot', 1]], 60, 4],
+    ['pfaelzerteller', 'Pfälzer Teller', '🍽️', '🥬', [['potato', 2], ['cabbage', 2], ['bread', 1]], 100, 9],
+    ['zwiebelkuchen', 'Zwiebelkuchen', '🥧', '🧅', [['onion', 2], ['flour', 2], ['egg', 1]], 90, 18],
+    ['federweisser', 'Federweißer', '🥂', '🍇', [['grape', 3]], 80, 30],
+  ]),
+];
+
 // ── Dekoration ──────────────────────────────────────────────
 const D = (id: string, name: string, level: number, kind: string, beauty: number, hours: number, extra: Partial<DecoDef> = {}): DecoDef =>
   ({ id, name, level, kind, w: 1, h: 1, beauty, hours, ...extra });
@@ -315,6 +350,18 @@ export const DECOS: DecoDef[] = [
   D('goldstatue', 'Goldene Statue', 30, 'goldstatue', 150, 0, { gems: 25 }),
   D('rainbowbed', 'Regenbogenbeet', 20, 'rainbow', 80, 0, { gems: 12 }),
   D('unicorn', 'Einhorn-Brunnen', 50, 'unicornfountain', 260, 0, { gems: 40, w: 2, h: 2 }),
+  // Event-Deko
+  D('snowman', 'Schneemann', 1, 'snowman', 15, 0.05, { event: 'xmas' }),
+  D('xmastree', 'Weihnachtsbaum', 1, 'xmastree', 25, 0.1, { event: 'xmas' }),
+  D('gifts', 'Geschenkestapel', 1, 'gifts', 12, 0.05, { event: 'xmas' }),
+  D('sleigh', 'Rentierschlitten', 5, 'sleigh', 45, 0.3, { event: 'xmas', w: 2, h: 2 }),
+  D('xmasstar', 'Goldener Stern', 1, 'xmasstar', 60, 0, { event: 'xmas', gems: 8 }),
+  D('easterbunny', 'Osterhase', 1, 'easterbunny', 18, 0.06, { event: 'easter' }),
+  D('eggtree', 'Ostereierbaum', 1, 'eggtree', 25, 0.1, { event: 'easter' }),
+  D('easterbasket', 'Osterkorb', 1, 'easterbasket', 12, 0.05, { event: 'easter' }),
+  D('dubbetable', 'Dubbeglas-Tisch', 1, 'dubbetable', 20, 0.08, { event: 'wine' }),
+  D('winearbor', 'Weinlaube', 5, 'winearbor', 40, 0.25, { event: 'wine' }),
+  D('festtent', 'Festzelt', 8, 'festtent', 70, 0.45, { event: 'wine', w: 2, h: 2 }),
 ];
 
 // ── Landerweiterungen ───────────────────────────────────────
@@ -367,8 +414,10 @@ export const treeById = new Map(TREES.map(t => [t.id, t]));
 export const animalById = new Map(ANIMALS.map(a => [a.id, a]));
 export const buildingById = new Map(BUILDINGS.map(b => [b.id, b]));
 export const decoById = new Map(DECOS.map(d => [d.id, d]));
+export const ALL_BUILDINGS = [...BUILDINGS, ...EVENT_BUILDINGS];
+for (const b of EVENT_BUILDINGS) buildingById.set(b.id, b);
 export const recipeById = new Map<string, RecipeDef>();
-for (const b of BUILDINGS) for (const r of b.recipes) recipeById.set(r.id, r);
+for (const b of ALL_BUILDINGS) for (const r of b.recipes) recipeById.set(r.id, r);
 
 export const ITEMS = new Map<string, ItemDef>();
 for (const c of CROPS) ITEMS.set(c.id, { id: c.id, name: c.name, icon: c.icon, value: c.sell, xp: c.xp, level: c.level, kind: 'crop' });
@@ -394,7 +443,7 @@ function resolve(id: string): ItemDef {
 for (const r of recipeById.values()) resolve(r.id);
 
 // Preise
-export const buildingCost = (b: BuildingDef) => price(b.level, 0.35);
+export const buildingCost = (b: BuildingDef) => price(b.level, b.event ? 0.15 : 0.35);
 export const buildingUpgradeCost = (b: BuildingDef, lvl: number) => price(b.level + lvl * 4, 0.25 * lvl);
 export const penCost = (a: AnimalDef) => price(a.level, 0.3);
 export const animalCost = (a: AnimalDef, count: number) => price(a.level + count * 2, 0.05 * count);
@@ -414,3 +463,15 @@ export const PETS = [
   { id: 'goose', name: 'Gans Gustav', icon: '🪿', level: 14, hours: 0.15, perk: 'legt ab und zu goldene Eier (💎)' },
 ];
 export const petCost = (p: typeof PETS[number]) => price(p.level, p.hours);
+
+// Event aktiv? (Monat/Tag, auch über den Jahreswechsel)
+export function eventActive(e: EventDef, d = gameDate()) {
+  const v = (d.getMonth() + 1) * 100 + d.getDate();
+  const f = e.from[0] * 100 + e.from[1], t = e.to[0] * 100 + e.to[1];
+  return f <= t ? v >= f && v <= t : v >= f || v <= t;
+}
+export function gameDate() {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('date') : null;
+  return q ? new Date(q + 'T12:00:00') : new Date();
+}
+export const activeEvent = () => EVENTS.find(e => eventActive(e)) || null;

@@ -250,3 +250,14 @@ textarea { width: 100%; border-radius: 12px; border: 2px solid #ecd9b4; padding:
 .ci b { position: absolute; top: 1px; right: 4px; font-size: 11px; }
 .ci.miss span { filter: grayscale(1) brightness(1.4); opacity: .35; }
 .goal.coll { align-items: flex-start; }
+
+.q.ev { background: linear-gradient(#fff3f0, #ffe1d6); border-color: #e8907a; }
+.q.ev.done { background: linear-gradient(#fff6c9, #ffe58a); border-color: #e9b821; }
+.evh { font-size: 15px; margin: 14px 0 8px; }
+.msrow { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.ms { flex: none; width: 82px; background: #fff; border: 2px solid #ecd9b4; border-radius: 12px; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.ms b { font-size: 18px; }
+.ms small { font-size: 11px; color: #7a6048; }
+.ms.got { opacity: .55; }
+.ms.ready { border-color: #e9b821; background: #fff8d6; }
+.ms .btn { padding: 5px 8px; font-size: 12px; }
