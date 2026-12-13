@@ -1,23 +1,43 @@
 // Prozedurale, isometrische Sprites (werden einmalig gezeichnet und gecacht)
 import { CropDef, TreeDef, AnimalDef, BuildingDef, DecoDef, cropById, treeById, animalById, buildingById, decoById } from './data';
 
-export const TW = 128, TH = 64, SS = 2; // Kachelbreite/-höhe in Welt-Einheiten, Sprite-Auflösung
+export const TW = 128, TH = 64;
+export const SS = (typeof window !== 'undefined' && window.devicePixelRatio >= 2) ? 2.4 : 2; // Sprite-Auflösung
 export interface Sprite { c: HTMLCanvasElement; ax: number; ay: number }
 const cache = new Map<string, Sprite>();
 type G = CanvasRenderingContext2D;
 
-export function sprite(key: string, w: number, h: number, ax: number, ay: number, draw: (g: G) => void): Sprite {
+export function sprite(key: string, w: number, h: number, ax: number, ay: number, draw: (g: G) => void, outline = 0): Sprite {
   let s = cache.get(key);
   if (s) return s;
-  const c = document.createElement('canvas');
+  let c = document.createElement('canvas');
   c.width = Math.ceil(w * SS); c.height = Math.ceil(h * SS);
   const g = c.getContext('2d')!;
   g.scale(SS, SS); g.translate(ax, ay);
   g.lineCap = 'round'; g.lineJoin = 'round';
   draw(g);
+  if (outline > 0) c = addOutline(c, outline * SS);
   s = { c, ax: ax * SS, ay: ay * SS };
   cache.set(key, s);
   return s;
+}
+
+// Cartoon-Kontur: Silhouette (ohne weiche Schatten) leicht vergrößert hinter das Motiv legen
+function addOutline(src: HTMLCanvasElement, px: number) {
+  const w = src.width, h = src.height;
+  const sg = src.getContext('2d')!;
+  const id = sg.getImageData(0, 0, w, h);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] > 150 ? 215 : 0; d[i] = 58; d[i + 1] = 38; d[i + 2] = 24; d[i + 3] = a; }
+  const m = document.createElement('canvas'); m.width = w; m.height = h;
+  m.getContext('2d')!.putImageData(id, 0, 0);
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const og = out.getContext('2d')!;
+  og.drawImage(src, 0, 0); // Schatten etc. zuerst
+  const n = 12;
+  for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; og.drawImage(m, Math.cos(a) * px, Math.sin(a) * px); }
+  og.drawImage(src, 0, 0);
+  return out;
 }
 
 // ── Farbhilfen ─────────────────────────────────────────────
@@ -69,7 +89,7 @@ function leaf(g: G, x: number, y: number, len: number, wid: number, ang: number,
 // ── Boden ──────────────────────────────────────────────────
 export function grassTile(variant: number): Sprite {
   return sprite('grass' + variant, TW + 2, TH + 2, TW / 2 + 1, TH / 2 + 1, g => {
-    const base = ['#7cc04b', '#78bc47', '#80c44f', '#74b844', '#83c552', '#7abf49', '#76ba45', '#86c856'][variant % 8];
+    const base = ['#7cc04b', '#7bbf4a', '#7dc14c', '#7abe49', '#7ec24d', '#7cc04b', '#7bbf4a', '#7dc14c'][variant % 8];
     poly(g, diamond(g, 1.015), base);
     const r = rng(variant * 977 + 3);
     g.save(); g.beginPath(); const d = diamond(g); g.moveTo(...d[0]); d.slice(1).forEach(p => g.lineTo(...p)); g.closePath(); g.clip();
@@ -107,15 +127,32 @@ export function soilTile(planted: boolean): Sprite {
     for (let i = -2; i <= 2; i++) { const v = i * 0.17 - 0.04; const a = iso(-0.42, v), b = iso(0.42, v); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
   });
 }
-export function pathTile(idx: number, color: string): Sprite {
-  return sprite('path' + idx, TW + 2, TH + 2, TW / 2 + 1, TH / 2 + 1, g => {
-    poly(g, diamond(g, 1.01), color);
+export function pathTile(idx: number, color: string, mask = 15): Sprite {
+  return sprite('path' + idx + ':' + mask, TW + 2, TH + 2, TW / 2 + 1, TH / 2 + 1, g => {
     const r = rng(idx * 31 + 7);
+    // Grasgrund, dann Wegbelag
+    poly(g, diamond(g, 1.015), '#7cc04b');
     g.save(); g.beginPath(); const d = diamond(g); g.moveTo(...d[0]); d.slice(1).forEach(p => g.lineTo(...p)); g.closePath(); g.clip();
+    poly(g, diamond(g, 1.01), color);
     if (idx === 1) { for (let i = 0; i < 70; i++) { const [x, y] = iso(r() - 0.5, r() - 0.5); ell(g, x, y, 1 + r() * 1.6, 0.8 + r(), r() < 0.5 ? shade(color, -0.2) : shade(color, 0.25)); } }
     if (idx === 2) { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const [x, y] = iso((i - 1.5) / 4 + (r() - 0.5) * 0.03, (j - 1.5) / 4 + (r() - 0.5) * 0.03); ell(g, x, y, 13, 6.5, shade(color, (r() - 0.5) * 0.25)); ell(g, x - 2, y - 1.5, 8, 3.5, 'rgba(255,255,255,0.13)'); } }
     if (idx === 3) { for (let i = 0; i < 5; i++) { const a = iso((i - 2) / 5 - 0.1, -0.5), b = iso((i - 2) / 5 - 0.1, 0.5); g.strokeStyle = shade(color, -0.35); g.lineWidth = 1.5; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); } for (let i = 0; i < 18; i++) { const [x, y] = iso(r() - 0.5, r() - 0.5); g.fillStyle = 'rgba(60,30,10,0.25)'; g.fillRect(x, y, 1.2, 1.2); } }
     if (idx === 4) { for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const [x, y] = iso(i / 8, j / 8); poly(g, [[x - 7, y], [x, y - 3.5], [x + 7, y], [x, y + 3.5]], shade(color, ((i + j) % 2 ? -0.08 : 0.06) + (r() - 0.5) * 0.08), 'rgba(80,40,20,0.35)', 0.8); } }
+    // Weiche Graskanten an offenen Seiten (1=N v-, 2=O u+, 4=S v+, 8=W u-)
+    const edges: [number, (t: number, k: number) => [number, number]][] = [
+      [1, (t, k) => [t - 0.5, -0.5 + k]], [2, (t, k) => [0.5 - k, t - 0.5]], [4, (t, k) => [t - 0.5, 0.5 - k]], [8, (t, k) => [-0.5 + k, t - 0.5]],
+    ];
+    for (const [bit, f] of edges) {
+      if (mask & bit) continue;
+      g.beginPath();
+      const steps = 14;
+      g.moveTo(...iso(...f(0, -0.02)));
+      for (let i = 0; i <= steps; i++) { const t = i / steps; const k = 0.07 + Math.sin(t * Math.PI * 3 + bit) * 0.025 + r() * 0.02; g.lineTo(...iso(...f(t, k))); }
+      g.lineTo(...iso(...f(1, -0.02)));
+      g.closePath(); g.fillStyle = '#7cc04b'; g.fill();
+      g.strokeStyle = 'rgba(60,110,30,0.35)'; g.lineWidth = 1; g.stroke();
+      for (let i = 0; i < 7; i++) { const [x, y] = iso(...f(r(), 0.08 + r() * 0.03)); g.strokeStyle = '#6aae3c'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y - 3 - r() * 2); g.stroke(); }
+    }
     g.restore();
   });
 }
@@ -288,7 +325,7 @@ export function cropSprite(id: string, st: number): Sprite {
       shadow(g, 9, 4, 0.16, x, y + 1);
       plantOne(g, c, st, x, y, big ? 1.05 : 0.8, r);
     }
-  });
+  }, 0.7);
 }
 
 // ── Bäume ──────────────────────────────────────────────────
@@ -336,7 +373,7 @@ export function treeSprite(id: string, state: 0 | 1 | 2): Sprite {
       }
     }
     g.restore();
-  });
+  }, 1.1);
 }
 
 // ── Hindernisse ────────────────────────────────────────────
@@ -379,7 +416,7 @@ export function obstacleSprite(def: string, flip: boolean): Sprite {
         g.strokeStyle = 'rgba(255,255,255,0.1)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-w * 0.7, y - 2); g.lineTo(0, y - 36); g.stroke();
       }
     }
-  });
+  }, 1.1);
 }
 
 // ── Gebäude ────────────────────────────────────────────────
@@ -396,6 +433,10 @@ function quadR(g: G, u1: number, v0: number, v1: number, a0: number, a1: number,
   poly(g, [faceR(u1, v0, v1, a0, z0), faceR(u1, v0, v1, a1, z0), faceR(u1, v0, v1, a1, z1), faceR(u1, v0, v1, a0, z1)], fill, stroke, 1.2);
 }
 function windowL(g: G, u0: number, u1: number, v1: number, a: number, z: number, ww = 0.12, wh = 16, lit = false) {
+  const sh = '#4f7a3a';
+  quadL(g, u0, u1, v1, a - ww / 2 - 0.02 - ww * 0.45, a - ww / 2 - 0.02, z - 1, z + wh + 1, sh, 'rgba(30,50,20,0.5)');
+  quadL(g, u0, u1, v1, a + ww / 2 + 0.02, a + ww / 2 + 0.02 + ww * 0.45, z - 1, z + wh + 1, sh, 'rgba(30,50,20,0.5)');
+  quadL(g, u0, u1, v1, a - ww / 2 - 0.03, a + ww / 2 + 0.03, z - 4, z - 1.5, '#d8c9a8');
   quadL(g, u0, u1, v1, a - ww / 2 - 0.02, a + ww / 2 + 0.02, z - 2, z + wh + 2, '#f6efe0');
   quadL(g, u0, u1, v1, a - ww / 2, a + ww / 2, z, z + wh, lit ? '#ffe9a8' : '#5e86a8');
   const [x0, y0] = faceL(u0, u1, v1, a, z), [x1, y1] = faceL(u0, u1, v1, a, z + wh);
@@ -504,7 +545,7 @@ function awning(g: G, u0: number, u1: number, v: number, z: number, depth: numbe
 
 export function buildingSprite(id: string): Sprite {
   const b = buildingById.get(id)!;
-  return sprite('bld:' + id, 290, 300, 145, 210, g => drawBuilding(g, b));
+  return sprite('bld:' + id, 290, 300, 145, 210, g => drawBuilding(g, b), 1.2);
 }
 function drawBuilding(g: G, b: BuildingDef) {
   const W = b.wall, Rf = b.roof;
@@ -663,7 +704,7 @@ export function houseSprite(): Sprite {
     for (let i = 0; i < 8; i++) { const [x, y] = iso(u0 + 0.1 + i * 0.12, v1 + 0.1); ball(g, x, y - 4, 4, '#4f9a3a', 0.3); ell(g, x, y - 7, 1.8, 1.8, ['#e53935', '#fdd835', '#f48fb1', '#ffffff'][i % 4]); }
     // Briefkasten
     const [mx, my] = iso(u1 + 0.22, v1 + 0.15); g.fillStyle = '#6d4c33'; g.fillRect(mx - 1, my - 18, 2, 18); g.fillStyle = '#d84315'; roundRect(g, mx - 6, my - 26, 12, 9, 3); g.fill();
-  });
+  }, 1.3);
 }
 
 // ── Tiergehege ─────────────────────────────────────────────
@@ -717,7 +758,7 @@ export function penSprite(id: string, layer: 'back' | 'front'): Sprite {
       fence(-m, m, m, m); fence(m, -m, m, m);
       signBoard(g, ...iso(m + 0.05, m + 0.05, 0), a.animalIcon, 13);
     }
-  });
+  }, 1.0);
 }
 function hive(g: G, x: number, y: number) {
   shadow(g, 14, 6, 0.25, 2, 2);
@@ -797,14 +838,14 @@ export function animalSprite(id: string, frame: number): Sprite {
         break;
       }
     }
-  });
+  }, 0.9);
 }
 
 // ── Dekoration ─────────────────────────────────────────────
 export function decoSprite(id: string, mask = 0): Sprite {
   const d = decoById.get(id)!;
   const big = d.w > 1;
-  return sprite(`deco:${id}:${mask}`, big ? 300 : 150, big ? 280 : 200, big ? 150 : 75, big ? 190 : 150, g => drawDeco(g, d, mask));
+  return sprite(`deco:${id}:${mask}`, big ? 300 : 150, big ? 280 : 200, big ? 150 : 75, big ? 190 : 150, g => drawDeco(g, d, mask), d.path ? 0 : 1.0);
 }
 function drawDeco(g: G, d: DecoDef, mask: number) {
   const r = rng(hash(d.id));
@@ -1058,7 +1099,7 @@ export function forestTree(kind: number): Sprite {
     g.fillStyle = '#4e342e'; g.fillRect(-4, -16, 8, 16);
     const base = kind % 2 ? '#2f6b34' : '#26592c';
     for (let i = 0; i < 5; i++) { const y = -16 - i * 26, w = 38 - i * 7; const gr = g.createLinearGradient(-w, 0, w, 0); gr.addColorStop(0, shade(base, 0.15)); gr.addColorStop(1, shade(base, -0.35)); poly(g, [[-w, y], [w, y], [0, y - 42]], gr); }
-  });
+  }, 1.0);
 }
 export function signSprite(): Sprite {
   return sprite('forsale', 90, 110, 45, 90, g => {
@@ -1066,5 +1107,5 @@ export function signSprite(): Sprite {
     g.fillStyle = '#6d4c33'; g.fillRect(-2, -50, 4, 50);
     g.fillStyle = '#f6e7c8'; g.strokeStyle = '#7a5a3a'; g.lineWidth = 2; roundRect(g, -26, -70, 52, 26, 5); g.fill(); g.stroke();
     g.fillStyle = '#7a3b2e'; g.font = 'bold 10px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ZU', 0, -63); g.fillText('VERKAUFEN', 0, -52);
-  });
+  }, 1.0);
 }

@@ -40,10 +40,13 @@ type Ev =
   | { t: 'burst'; x: number; y: number; color: string; n?: number; icon?: string }
   | { t: 'levelup'; level: number }
   | { t: 'toast'; text: string; kind?: 'good' | 'bad' | 'info' }
-  | { t: 'sound'; s: 'pop' | 'coin' | 'plant' | 'levelup' | 'click' | 'error' | 'build' | 'quest' | 'chop' };
+  | { t: 'sound'; s: 'pop' | 'coin' | 'plant' | 'levelup' | 'click' | 'error' | 'build' | 'quest' | 'chop' }
+  | { t: 'collect'; id: string; x: number; y: number; n: number }
+  | { t: 'hearts'; x: number; y: number }
+  | { t: 'animal'; id: string };
 const listeners: ((e: Ev) => void)[] = [];
 export const on = (f: (e: Ev) => void) => listeners.push(f);
-const emit = (e: Ev) => listeners.forEach(f => f(e));
+export const emit = (e: Ev) => listeners.forEach(f => f(e));
 export const toast = (text: string, kind: 'good' | 'bad' | 'info' = 'info') => emit({ t: 'toast', text, kind });
 export const sound = (s: Extract<Ev, { t: 'sound' }>['s']) => emit({ t: 'sound', s });
 
@@ -350,6 +353,7 @@ export function harvest(e: Entity): boolean {
   stat('harvest:' + c.id, n); stat('harvest', n);
   const at = { x: e.x + 0.5, y: e.y + 0.5 };
   emit({ t: 'float', x: at.x, y: at.y - 0.2, text: `+${n} ${c.icon}` });
+  emit({ t: 'collect', id: c.id, x: at.x, y: at.y, n });
   emit({ t: 'burst', x: at.x, y: at.y, color: c.prod, n: 8 });
   addXp(c.xp, { x: at.x + 0.3, y: at.y + 0.1 });
   if (Math.random() < 0.006) { S.gems++; emit({ t: 'float', x: at.x, y: at.y - 0.8, text: '+1 💎', color: '#b388ff' }); }
@@ -365,6 +369,7 @@ export function harvestTree(e: Entity): boolean {
   stat('fruit:' + t.fruit, t.yield); stat('fruit', t.yield);
   const at = { x: e.x + 0.5, y: e.y + 0.5 };
   emit({ t: 'float', x: at.x, y: at.y - 0.6, text: `+${t.yield} ${t.icon}` });
+  emit({ t: 'collect', id: t.fruit, x: at.x, y: at.y - 0.6, n: t.yield });
   emit({ t: 'burst', x: at.x, y: at.y - 0.5, color: t.fruitColor, n: 10 });
   addXp(t.xp, { x: at.x + 0.3, y: at.y - 0.2 });
   sound('pop'); changed(); return true;
@@ -399,6 +404,7 @@ export function collectBuilding(e: Entity): number {
     stat('produce:' + j.r); stat('produce');
     if (!S.stats['seen:' + j.r]) { S.stats['seen:' + j.r] = 1; stat('variety'); }
     emit({ t: 'float', x: at.x - 0.3 + i * 0.3, y: at.y - 1 - i * 0.25, text: `+1 ${it.icon}` });
+    emit({ t: 'collect', id: j.r, x: at.x, y: at.y - 1, n: 1 });
     i++;
   }
   emit({ t: 'burst', x: at.x, y: at.y - 0.6, color: '#ffe082', n: 12 });
@@ -445,6 +451,7 @@ export function feedPen(e: Entity): boolean {
   const t = now();
   e.fed = { n, t0: t, t1: t + a.time * 1000 };
   emit({ t: 'float', x: e.x + 1.5, y: e.y + 0.8, text: `−${n} ${ITEMS.get(a.feed)!.icon}`, color: '#ffd0a0' });
+  emit({ t: 'hearts', x: e.x + 1.5, y: e.y + 1.5 });
   sound('plant'); changed(); return true;
 }
 export function collectPen(e: Entity): boolean {
@@ -457,7 +464,9 @@ export function collectPen(e: Entity): boolean {
   const it = ITEMS.get(a.product)!;
   const at = { x: e.x + 1.5, y: e.y + 1.5 };
   emit({ t: 'float', x: at.x, y: at.y - 1, text: `+${n} ${it.icon}` });
+  emit({ t: 'collect', id: a.product, x: at.x, y: at.y - 1, n });
   emit({ t: 'burst', x: at.x, y: at.y - 0.5, color: '#fff8e1', n: 12 });
+  emit({ t: 'animal', id: a.id });
   addXp(it.xp * n, { x: at.x + 0.4, y: at.y - 0.6 });
   sound('pop'); changed(); return true;
 }
@@ -674,12 +683,41 @@ export function claimAch(a: typeof ACHIEVEMENTS[number]) {
 }
 export const claimableCount = () => activeQuests().filter(q => questProgress(q) >= q.n).length + ACHIEVEMENTS.filter(a => achState(a).ready).length;
 
+// ── Jahreszeit & Wetter ────────────────────────────────────
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
+export function season(d = new Date()): Season {
+  const m = d.getMonth();
+  return m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn';
+}
+export const SEASON_NAME: Record<Season, string> = { winter: 'Winter', spring: 'Frühling', summer: 'Sommer', autumn: 'Herbst' };
+export type WeatherKind = 'sun' | 'cloud' | 'rain' | 'snow';
+export const weather = { kind: 'sun' as WeatherKind, until: Date.now() + 120000, rainbowUntil: 0 };
+export const WEATHER_ICON: Record<WeatherKind, string> = { sun: '☀️', cloud: '⛅', rain: '🌧️', snow: '🌨️' };
+function updateWeather(t: number) {
+  if (t < weather.until) return;
+  const prev = weather.kind;
+  const r = Math.random();
+  const wet: WeatherKind = season() === 'winter' ? (Math.random() < 0.7 ? 'snow' : 'rain') : 'rain';
+  const next: WeatherKind = prev === 'rain' || prev === 'snow' ? (r < 0.6 ? 'sun' : 'cloud') : r < 0.55 ? 'sun' : r < 0.75 ? 'cloud' : wet;
+  weather.kind = next;
+  const dur = next === 'sun' ? 180 + Math.random() * 200 : next === 'cloud' ? 90 + Math.random() * 90 : 70 + Math.random() * 60;
+  weather.until = t + dur * 1000;
+  if (prev === 'rain' && next !== 'rain') weather.rainbowUntil = t + 35000;
+  if (next === 'rain') toast('Es regnet! 🌧️ Pflanzen wachsen jetzt 25 % schneller', 'info');
+  if (next === 'snow') toast('Es schneit! ❄️', 'info');
+}
+
 // ── Tick ───────────────────────────────────────────────────
 let lastTick = now();
 export function tick() {
   const t = now();
   const dt = Math.min(5000, t - lastTick); lastTick = t;
   if (!document.hidden) S.play += dt;
+  updateWeather(t);
+  if (weather.kind === 'rain' && !document.hidden) {
+    const boost = dt * 0.25;
+    for (const e of S.ents) if (e.kind === 'plot' && e.crop && e.crop.t1 > t) { e.crop.t1 -= boost; e.crop.t0 -= boost; }
+  }
   let any = false;
   S.refill = S.refill.filter(rt => { if (rt <= t) { if (S.orders.length < orderSlots()) newOrder(); any = true; return false; } return true; });
   while (S.orders.length + S.refill.length < orderSlots()) S.refill.push(t + 3000);

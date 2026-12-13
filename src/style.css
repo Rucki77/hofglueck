@@ -50,6 +50,7 @@ button { font-family: inherit; color: inherit; border: 0; cursor: pointer; }
 .tb span { font-size: 25px; line-height: 1; }
 .tb i { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--wood2); }
 .tb:active { transform: scale(.92); }
+.tb.bump { animation: bump .3s; }
 .tb.on { background: linear-gradient(#c8f19a, #79c94a); box-shadow: inset 0 -3px 0 rgba(40,100,20,.4), 0 0 0 2px #fff; }
 .tb.on i { color: #24561a; }
 .badge { position: absolute; top: -6px; right: -5px; min-width: 21px; height: 21px; padding: 0 5px; border-radius: 99px; background: #e8402f; color: #fff; font-style: normal; font-weight: 700; font-size: 12px; display: grid; place-items: center; border: 2px solid #fff; animation: pulse 1s infinite alternate; }

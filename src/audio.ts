@@ -46,6 +46,15 @@ export const audio = {
   chop() { noise(0.09, 0.2, 1200); tone(140, 0.1, 'triangle', 0.15, 0, 0.5); },
   quest() { [784, 988, 1175].forEach((f, i) => tone(f, 0.18, 'triangle', 0.12, i * 0.08)); },
   levelup() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, 'triangle', 0.14, i * 0.1)); tone(1568, 0.6, 'sine', 0.1, 0.5); },
+  animal(id: string) {
+    const t = performance.now(); if (t - lastPop < 120) return; lastPop = t;
+    if (id === 'cow') { tone(150, 0.6, 'sawtooth', 0.07, 0, 0.75); tone(152, 0.6, 'triangle', 0.08, 0, 0.75); }
+    else if (id === 'chicken' || id === 'quail' || id === 'duck' || id === 'peacock') { for (let i = 0; i < 3; i++) tone(id === 'duck' ? 380 : 900 + i * 60, 0.07, id === 'duck' ? 'sawtooth' : 'square', 0.04, i * 0.09, 0.8); }
+    else if (id === 'pig') { noise(0.18, 0.12, 200); tone(110, 0.2, 'sawtooth', 0.06, 0, 0.8); }
+    else if (id === 'sheep' || id === 'goat' || id === 'alpaca') { for (let i = 0; i < 5; i++) tone(320 + (i % 2) * 30, 0.08, 'sawtooth', 0.05, i * 0.07); }
+    else if (id === 'bee') { tone(220, 0.5, 'sawtooth', 0.03, 0, 1.05); }
+    else tone(600, 0.1, 'triangle', 0.06);
+  },
   music(on: boolean) {
     if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
     if (!on) return;

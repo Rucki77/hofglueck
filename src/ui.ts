@@ -179,7 +179,7 @@ function liveUpdate() {
   });
   // Panels neu zeichnen, wenn etwas fertig wurde
   if (sheetRender && sheetWatch && sheetWatch()) sheetRender();
-  document.getElementById('tod')!.textContent = timeOfDayLabel();
+  document.getElementById('tod')!.textContent = G.weather.kind === 'sun' ? timeOfDayLabel() : G.WEATHER_ICON[G.weather.kind];
 }
 
 // ── Toasts ────────────────────────────────────────────────

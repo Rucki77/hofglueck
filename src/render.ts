@@ -1,5 +1,5 @@
 import { MAP, cropById, treeById, animalById, buildingById, decoById, ITEMS, EXPANSIONS } from './data';
-import { S, Entity, LAKE, isWater, landBounds, entAt, doneJobs, penReady, isRipe, now, PATHS, nextExpansion, inMap } from './game';
+import { S, Entity, LAKE, isWater, landBounds, entAt, doneJobs, penReady, isRipe, now, PATHS, nextExpansion, inMap, weather, season } from './game';
 import {
   TW, TH, SS, Sprite, grassTile, soilTile, pathTile, cropSprite, treeSprite, obstacleSprite, buildingSprite, houseSprite,
   penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso,
@@ -42,7 +42,7 @@ export function clampCam() {
 
 // ── Effekte ────────────────────────────────────────────────
 interface Float { x: number; y: number; text: string; color: string; t0: number }
-interface Part { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; kind: 'dot' | 'smoke' | 'star' | 'leaf' }
+interface Part { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; kind: 'dot' | 'smoke' | 'star' | 'leaf' | 'heart' }
 const floats: Float[] = [];
 const parts: Part[] = [];
 export function addFloat(fx: number, fy: number, text: string, color = '#ffffff') {
@@ -58,6 +58,17 @@ export function addBurst(fx: number, fy: number, color: string, n = 10) {
     const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 120;
     parts.push({ x: w.x, y: w.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 120, life: 0, max: 0.6 + Math.random() * 0.5, color, size: 2 + Math.random() * 3.5, kind: Math.random() < 0.3 ? 'star' : Math.random() < 0.5 ? 'leaf' : 'dot' });
   }
+}
+// Ernte fliegt ins Lager
+const flyers: { e: string; sx: number; sy: number; t0: number; dur: number }[] = [];
+export function addFlyer(fx: number, fy: number, emoji: string, n: number) {
+  if (flyers.length > 30) return;
+  const s = tileToScreen(fx, fy);
+  for (let i = 0; i < Math.min(n, 3); i++) flyers.push({ e: emoji, sx: s.x + (i - 1) * 8, sy: s.y - 30 * cam.z, t0: performance.now() + i * 70, dur: 650 + Math.random() * 150 });
+}
+export function addHearts(fx: number, fy: number) {
+  const w = toWorld(fx, fy);
+  for (let i = 0; i < 6; i++) parts.push({ x: w.x + (Math.random() - 0.5) * 80, y: w.y - 20 - Math.random() * 30, vx: (Math.random() - 0.5) * 20, vy: -40 - Math.random() * 30, life: 0, max: 1.2 + Math.random() * 0.5, color: '#ff4d6d', size: 7, kind: 'heart' });
 }
 function smoke(wx: number, wy: number) {
   parts.push({ x: wx + (Math.random() - 0.5) * 4, y: wy, vx: 8 + Math.random() * 10, vy: -22 - Math.random() * 10, life: 0, max: 2.4 + Math.random(), color: '#ffffff', size: 5 + Math.random() * 3, kind: 'smoke' });
@@ -96,6 +107,10 @@ function updateAnimals(e: Entity, dt: number) {
 const butterflies = Array.from({ length: 7 }, (_, i) => ({ fx: 0, fy: 0, tx: 0, ty: 0, c: ['#ffffff', '#ffeb3b', '#ff8a65', '#ba68c8', '#4fc3f7', '#fff59d', '#f48fb1'][i], ph: Math.random() * 6, init: false }));
 const clouds = Array.from({ length: 5 }, (_, i) => ({ fx: Math.random() * MAP * 1.5 - 10, fy: Math.random() * MAP, r: 4 + Math.random() * 4, sp: 0.15 + Math.random() * 0.12, i }));
 
+const blotches = (() => {
+  let seed = 99; const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  return Array.from({ length: 70 }, () => ({ fx: -6 + r() * (MAP + 12), fy: -6 + r() * (MAP + 12), r: 2.5 + r() * 4.5, c: r() < 0.5 ? 'rgba(255,255,200,0.07)' : 'rgba(30,80,20,0.07)' }));
+})();
 // ── Wald-Rand ─────────────────────────────────────────────
 const forest: { fx: number; fy: number; k: number }[] = [];
 (() => {
@@ -184,9 +199,21 @@ export function frame() {
       const gi = S.ground[y * MAP + x];
       const e = entAt(x, y);
       if (e && e.kind === 'plot') { draw(grassTile(grassVariant(x, y)), w.x, w.y); draw(soilTile(!!e.crop), w.x, w.y); continue; }
-      if (gi) { draw(pathTile(gi, PATHS[gi - 1].color!), w.x, w.y); continue; }
+      if (gi) {
+        const pm = (inMap(x, y - 1) && S.ground[(y - 1) * MAP + x] ? 1 : 0) | (inMap(x + 1, y) && S.ground[y * MAP + x + 1] ? 2 : 0) | (inMap(x, y + 1) && S.ground[(y + 1) * MAP + x] ? 4 : 0) | (inMap(x - 1, y) && S.ground[y * MAP + x - 1] ? 8 : 0);
+        draw(pathTile(gi, PATHS[gi - 1].color!, pm), w.x, w.y); continue;
+      }
     }
     draw(grassTile(grassVariant(x, y)), w.x, w.y);
+  }
+  // Großflächige Farbvariation der Wiese
+  for (const bl of blotches) {
+    const s = tileToScreen(bl.fx, bl.fy);
+    const rx = bl.r * TW / 2 * cam.z;
+    if (s.x < -rx || s.x > W + rx || s.y < -rx || s.y > H + rx) continue;
+    const gr = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, rx);
+    gr.addColorStop(0, bl.c); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(s.x, s.y, rx, rx * 0.5, 0, 0, 7); ctx.fill();
   }
   // 2) See
   drawLake(t);
@@ -240,13 +267,15 @@ export function frame() {
     p.life += dt;
     if (p.life > p.max) { parts.splice(i, 1); continue; }
     p.x += p.vx * dt; p.y += p.vy * dt;
-    if (p.kind !== 'smoke') p.vy += 420 * dt; else { p.size += dt * 6; }
+    if (p.kind === 'heart') { p.vy *= 0.98; }
+    else if (p.kind !== 'smoke') p.vy += 420 * dt; else { p.size += dt * 6; }
     const s = worldToScreen(p.x, p.y);
     const a = 1 - p.life / p.max;
     ctx.globalAlpha = p.kind === 'smoke' ? a * 0.45 : a;
     ctx.fillStyle = p.color;
     const sz = p.size * cam.z * (p.kind === 'smoke' ? 1.6 : 1.2);
-    if (p.kind === 'star') { star(s.x, s.y, sz * 1.4, sz * 0.6, p.life * 6); }
+    if (p.kind === 'heart') { const hs = (14 + 10 * cam.z) * (0.6 + Math.min(1, p.life * 4) * 0.4); ctx.drawImage(emojiCanvas('❤️', 48), s.x - hs / 2, s.y - hs / 2 + Math.sin(p.life * 6) * 3, hs, hs); }
+    else if (p.kind === 'star') { star(s.x, s.y, sz * 1.4, sz * 0.6, p.life * 6); }
     else if (p.kind === 'leaf') { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(p.life * 8); ctx.beginPath(); ctx.ellipse(0, 0, sz * 1.3, sz * 0.6, 0, 0, 7); ctx.fill(); ctx.restore(); }
     else { ctx.beginPath(); ctx.arc(s.x, s.y, sz, 0, 7); ctx.fill(); }
   }
@@ -269,8 +298,10 @@ export function frame() {
     if (ghost.sprite) { const w = toWorld(ghost.x + ghost.w / 2, ghost.y + ghost.h / 2); draw(ghost.sprite(), w.x, w.y, 0.75); }
   }
 
-  // 7) Tageszeit
+  // 7) Tageszeit & Wetter
   if (S.settings.daynight) dayNight(wall, t);
+  drawWeather(dt, t, wall);
+  drawFlyers(tNow);
 
   // 8) Schwebende Texte
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -536,6 +567,84 @@ function balloon(wx: number, wy: number, t: number) {
   ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-10, 46); ctx.lineTo(-9, 62); ctx.moveTo(10, 46); ctx.lineTo(9, 62); ctx.stroke();
   ctx.fillStyle = '#8d6e4a'; ctx.fillRect(-11, 60, 22, 14);
   ctx.restore();
+}
+
+// ── Wetter ────────────────────────────────────────────────
+const drops = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), s: 0.7 + Math.random() * 0.6, ph: Math.random() * 6 }));
+const fireflies = Array.from({ length: 26 }, () => ({ u: Math.random(), v: Math.random(), ph: Math.random() * 6 }));
+let wetAlpha = 0, cloudAlpha = 0, rainbowA = 0;
+function drawWeather(dt: number, t: number, wall: number) {
+  const k = weather.kind;
+  const targetWet = k === 'rain' || k === 'snow' ? 1 : 0;
+  wetAlpha += (targetWet - wetAlpha) * Math.min(1, dt * 0.8);
+  cloudAlpha += ((k === 'cloud' ? 1 : targetWet) - cloudAlpha) * Math.min(1, dt * 0.6);
+  if (cloudAlpha > 0.01) { ctx.fillStyle = `rgba(50,60,85,${0.13 * cloudAlpha})`; ctx.fillRect(0, 0, W, H); }
+  if (wetAlpha > 0.02) {
+    const snow = k === 'snow' || (k !== 'rain' && season() === 'winter');
+    if (snow) {
+      ctx.fillStyle = `rgba(255,255,255,${0.9 * wetAlpha})`;
+      for (const d of drops) {
+        d.y += dt * 0.06 * d.s; d.x += Math.sin(t + d.ph) * dt * 0.01;
+        if (d.y > 1.05) { d.y = -0.05; d.x = Math.random(); }
+        ctx.beginPath(); ctx.arc(((d.x % 1) + 1) % 1 * W, d.y * H, 1.5 + d.s * 1.8, 0, 7); ctx.fill();
+      }
+    } else {
+      ctx.strokeStyle = `rgba(210,225,255,${0.55 * wetAlpha})`; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (const d of drops) {
+        d.y += dt * 1.4 * d.s; d.x -= dt * 0.12 * d.s;
+        if (d.y > 1.05) { d.y = -0.05; d.x = Math.random() * 1.2; }
+        const x = d.x * W, y = d.y * H;
+        ctx.moveTo(x, y); ctx.lineTo(x - 4 * d.s, y + 16 * d.s);
+      }
+      ctx.stroke();
+    }
+  }
+  // Regenbogen
+  const rbTarget = wall < weather.rainbowUntil ? 1 : 0;
+  rainbowA += (rbTarget - rainbowA) * Math.min(1, dt * 0.5);
+  if (rainbowA > 0.01) {
+    const cx = W * 0.7, cy = H * 0.55, R = Math.max(W, H) * 0.55;
+    const cols = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#007aff', '#5856d6', '#af52de'];
+    ctx.save(); ctx.globalAlpha = 0.22 * rainbowA; ctx.lineWidth = R * 0.035;
+    cols.forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(cx, cy, R - i * R * 0.035, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke(); });
+    ctx.restore();
+  }
+  // Glühwürmchen
+  const n = nightFactor(wall);
+  if (n > 0.3 && season() !== 'winter') {
+    const b = landBounds();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const f of fireflies) {
+      const fx = b.x0 + f.u * (b.x1 - b.x0 + 1) + Math.sin(t * 0.3 + f.ph) * 0.6, fy = b.y0 + f.v * (b.y1 - b.y0 + 1) + Math.cos(t * 0.25 + f.ph) * 0.6;
+      const s = tileToScreen(fx, fy);
+      const a = (0.5 + 0.5 * Math.sin(t * 2.5 + f.ph * 3)) * n;
+      const yy = s.y - (30 + Math.sin(t + f.ph) * 10) * cam.z;
+      const g = ctx.createRadialGradient(s.x, yy, 0, s.x, yy, 9);
+      g.addColorStop(0, `rgba(255,255,150,${a})`); g.addColorStop(1, 'rgba(255,255,150,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, yy, 9, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+let invBtn: HTMLElement | null = null;
+function drawFlyers(tNow: number) {
+  if (!flyers.length) return;
+  if (!invBtn || !invBtn.isConnected) invBtn = document.querySelector('[data-act=inv]');
+  const r = invBtn?.getBoundingClientRect();
+  const tx = r ? r.left + r.width / 2 : W / 2, ty = r ? r.top + r.height / 2 : H - 40;
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i];
+    const p = (tNow - f.t0) / f.dur;
+    if (p < 0) continue;
+    if (p >= 1) { flyers.splice(i, 1); if (invBtn) { invBtn.classList.remove('bump'); void invBtn.offsetWidth; invBtn.classList.add('bump'); } continue; }
+    const e = p * p * (3 - 2 * p);
+    const cx = (f.sx + tx) / 2, cy = Math.min(f.sy, ty) - 120;
+    const x = (1 - e) * (1 - e) * f.sx + 2 * (1 - e) * e * cx + e * e * tx;
+    const y = (1 - e) * (1 - e) * f.sy + 2 * (1 - e) * e * cy + e * e * ty;
+    const sz = 30 * (1 - e * 0.4);
+    ctx.drawImage(emojiCanvas(f.e, 48), x - sz / 2, y - sz / 2, sz, sz);
+  }
 }
 
 // ── Tag & Nacht ───────────────────────────────────────────

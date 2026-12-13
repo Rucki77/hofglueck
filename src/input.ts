@@ -204,7 +204,7 @@ function handTap(e: Entity) {
       const a = animalById.get(e.def)!;
       if (G.penReady(e)) { G.collectPen(e); if (G.has(a.feed)) G.feedPen(e); return; }
       if (!e.fed && G.has(a.feed)) { G.feedPen(e); return; }
-      audio.click(); openPen(e); return;
+      audio.animal(e.def); openPen(e); return;
     }
     case 'obstacle': audio.click(); openObstacle(e); return;
     case 'house': {
