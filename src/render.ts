@@ -5,6 +5,7 @@ import {
   penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso, petSprite, farmerSprite, SEASON, farmShopSprite,
 } from './sprites';
 import { shopBubble, shopCustomersWaiting } from './shop';
+import { bizBackground } from './biz';
 
 export const cam = { x: 0, y: 0, z: 0.6 };
 let W = 0, H = 0, DPR = 1;
@@ -537,7 +538,7 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
     case 'building': {
       const b = buildingById.get(e.def)!;
       draw(buildingSprite(b.id), w.x, w.y);
-      const busy = (e.queue || []).some(j => j.t0 <= wall && j.t1 > wall);
+      const busy = (e.queue || []).some(j => j.t0 <= wall && j.t1 > wall) || bizBackground(e);
       if (b.style === 'mill') millBlades(w.x, w.y - 150, t * (busy ? 1.6 : 0.4));
       if (b.style === 'watermill') waterWheel(w.x + 70, w.y - 22, t * (busy ? 1.5 : 0.5));
       if (busy && ['bakery', 'house', 'smokehouse'].includes(b.style)) chimneySmoke(e.id, w.x + 8, w.y - 70, 0.35);
@@ -546,6 +547,7 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       if ((e.lvl || 1) > 1) { const s = worldToScreen(w.x - 60, w.y + 18); ctx.font = `${Math.round(12 * Math.max(0.7, cam.z * 1.3))}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('⭐'.repeat((e.lvl || 1) - 1), s.x, s.y); }
       const done = doneJobs(e);
       if (done.length) bubble(w.x, w.y - 200, ITEMS.get(done[0].r)!.icon, t, done.length > 1 ? '×' + done.length : undefined);
+      else if (bizBackground(e)) bubble(w.x, w.y - 190, '⚙️', t, undefined, true);
       else if (!busy && !(e.queue || []).length) bubble(w.x, w.y - 190, '💤', t, undefined, true);
       // Fortschrittsbalken
       const cur = (e.queue || []).find(j => j.t0 <= wall && j.t1 > wall);
@@ -587,6 +589,7 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       }
       draw(penSprite(a.id, 'front'), w.x, w.y);
       if (penReady(e)) bubble(w.x, w.y - 150, a.productIcon, t, '×' + e.fed!.n);
+      else if (bizBackground(e)) bubble(w.x, w.y - 150, '⚙️', t, undefined, true);
       else if (!e.fed) bubble(w.x, w.y - 140, ITEMS.get(a.feed)!.icon, t, undefined, true);
       else if (S.settings.timers) queueTimer(w.x, w.y + 66, (e.fed.t1 - wall) / 1000, (wall - e.fed.t0) / (e.fed.t1 - e.fed.t0), 'bar');
       else progressBar(w.x, w.y + 70, (wall - e.fed.t0) / (e.fed.t1 - e.fed.t0));

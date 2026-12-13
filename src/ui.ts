@@ -8,7 +8,7 @@ import { S, Entity, fmt, fmtTime } from './game';
 import { ghost, setGrid, previewSprite, timeOfDayLabel, resetActors, centerOn } from './render';
 import * as C from './cloud';
 import { openShopScreen } from './shop';
-import { openMinigame, minigameLabel } from './minigames';
+import { openBiz, hasBiz, bizBackground } from './biz';
 import { audio } from './audio';
 
 // ── Modus ──────────────────────────────────────────────────
@@ -550,11 +550,11 @@ export function openBuilding(e: Entity) {
         <div class="r-t"><b>${esc(it.name)}</b>${lock ? `<small>🔒 Level ${r.level}</small>` : `<div class="r-in">${r.inputs.map(([id, n]) => `<span class="${G.has(id, n) ? 'ok' : 'no'}">${icon(id)}${S.inv[id] || 0}/${n}</span>`).join('')}</div><small>⏱ ${fmtTime(r.time * G.speedOf(e))} · ⭐${it.xp} · 🪙${fmt(sellPrice(r.id))}</small>`}</div>
       </button>`;
     }).join('');
+    const bizBtn = hasBiz(e) && !G.visiting ? `<button class="btn mg big bizbtn" id="bizOpen">🏭 Betrieb öffnen${bizBackground(e) ? ' · läuft ⚙️' : ''}<small>Selbst anpacken – ohne Wartezeit</small></button>` : '';
     el.innerHTML = head(`${b.sign} ${b.name}`, `Stufe ${lvl}${lvl > 1 ? ' ' + '⭐'.repeat(lvl - 1) : ''} · ${slots} Plätze · ${Math.round((1 - G.speedOf(e)) * 100)}% schneller`) +
-      `<div class="queue">${qhtml}</div>
+      bizBtn + `<div class="queue">${qhtml}</div>
       <div class="rowbtns">
         ${G.doneJobs(e).length ? `<button class="btn go" id="collect">📥 Einsammeln (${G.doneJobs(e).length})</button>` : ''}
-        ${G.mgPossible(e) ? `<button class="btn mg" id="mgPlay">🎮 ${minigameLabel(e)}</button>` : ''}
         ${fin ? `<button class="btn gem" id="finish">⚡ Sofort fertig · ${fin} 💎</button>` : ''}
         ${up ? `<button class="btn${S.coins < up ? ' dis' : ''}" id="upg">⬆️ Ausbauen · ${fmt(up)} 🪙</button>` : '<span class="small">Maximale Stufe erreicht</span>'}
       </div>
@@ -562,7 +562,7 @@ export function openBuilding(e: Entity) {
     wire(el);
     const c = el.querySelector('#collect') as HTMLElement | null; if (c) c.onclick = () => G.collectBuilding(e);
     const f = el.querySelector('#finish') as HTMLElement | null; if (f) f.onclick = () => G.instantFinish(e);
-    const mg = el.querySelector('#mgPlay') as HTMLElement | null; if (mg) mg.onclick = () => { closeSheet(); openMinigame(e); };
+    const bz = el.querySelector('#bizOpen') as HTMLElement | null; if (bz) bz.onclick = () => openBiz(e);
     const u = el.querySelector('#upg') as HTMLElement | null; if (u) u.onclick = () => G.upgradeBuilding(e);
     el.querySelectorAll<HTMLElement>('[data-r]').forEach(btn => btn.onclick = () => {
       const r = recipeById.get(btn.dataset.r!)!;
@@ -583,15 +583,15 @@ export function openPen(e: Entity) {
     let status = '';
     if (!e.fed) status = `<p>Deine Tiere haben Hunger! Sie fressen je 1× ${feed.icon} ${feed.name}.</p><button class="btn go big" id="feed">🍽️ Füttern (${Math.min(n, S.inv[a.feed] || 0)}/${n} ${feed.icon})</button>`;
     else if (G.penReady(e)) status = `<button class="btn go big" id="col">📥 ${e.fed.n}× ${prod.icon} ${prod.name} einsammeln</button>`;
-    else status = `<p>${e.fed.n} ${a.animal}${e.fed.n > 1 ? 's' : ''} produzieren ${prod.icon}…</p><div class="pbar big" data-t0="${e.fed.t0}" data-t1="${e.fed.t1}"><i></i><span></span></div><div class="rowbtns" style="justify-content:center"><button class="btn mg big" id="mgPlay">🎮 ${minigameLabel(e)}</button>${fin ? `<button class="btn gem" id="finish">⚡ ${fin} 💎</button>` : ''}</div>`;
+    else status = `<p>${e.fed.n} ${a.animal}${e.fed.n > 1 ? 's' : ''} produzieren ${prod.icon}…</p><div class="pbar big" data-t0="${e.fed.t0}" data-t1="${e.fed.t1}"><i></i><span></span></div>${fin ? `<div class="rowbtns" style="justify-content:center"><button class="btn gem" id="finish">⚡ ${fin} 💎</button></div>` : ''}`;
     el.innerHTML = head(`${a.animalIcon} ${a.name}`, `${n} ${a.animal}${n !== 1 ? 's' : ''} · Futter: ${feed.icon} · Produkt: ${prod.icon} ${prod.name} · ${fmtTime(a.time)}`) +
-      `<div class="penbox"><div class="animals">${a.animalIcon.repeat(n)}${'<span class="ghostani">' + a.animalIcon + '</span>'.repeat(0)}</div>${status}
+      (hasBiz(e) && n > 0 && !G.visiting ? `<button class="btn mg big bizbtn" id="bizOpen">🏭 Betrieb öffnen${bizBackground(e) ? ' · läuft ⚙️' : ''}<small>Selbst einsammeln, verarbeiten, ausliefern</small></button>` : '') + `<div class="penbox"><div class="animals">${a.animalIcon.repeat(n)}${'<span class="ghostani">' + a.animalIcon + '</span>'.repeat(0)}</div>${status}
       ${ac ? `<button class="btn${S.coins < ac ? ' dis' : ''}" id="buy">➕ Weiteres ${a.animal} · ${fmt(ac)} 🪙</button>` : '<p class="small">Gehege ist voll belegt.</p>'}</div>`;
     wire(el);
     const fd = el.querySelector('#feed') as HTMLElement | null; if (fd) fd.onclick = () => G.feedPen(e);
     const cl = el.querySelector('#col') as HTMLElement | null; if (cl) cl.onclick = () => { G.collectPen(e); if (G.has(a.feed)) G.feedPen(e); };
     const fi = el.querySelector('#finish') as HTMLElement | null; if (fi) fi.onclick = () => G.instantFinish(e);
-    const mgp = el.querySelector('#mgPlay') as HTMLElement | null; if (mgp) mgp.onclick = () => { closeSheet(); openMinigame(e); };
+    const bzp = el.querySelector('#bizOpen') as HTMLElement | null; if (bzp) bzp.onclick = () => openBiz(e);
     const by = el.querySelector('#buy') as HTMLElement | null; if (by) by.onclick = () => G.buyAnimal(e);
   }, (() => { let last = ''; return () => { const k = String(!!e.fed) + G.penReady(e); if (k !== last) { const first = last === ''; last = k; return !first; } return false; }; })());
 }

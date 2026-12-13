@@ -56,11 +56,14 @@ Die XP-Kurve wird nicht von Hand gesetzt, sondern aus einem Spielermodell abgele
 - 5 Ladenstufen (3 → 10 Regale), 6 Extras, Ruf 1–5 Sterne, 6 Stammkunden mit Herzen (5 Herzen = +10 💎 und Dauer-Trinkgeld).
 - Der Laden ist durch die Warenmenge begrenzt und ergänzt die Aufträge, statt die 100-Stunden-Kurve zu verkürzen.
 
-## Mini-Spiele in Gebäuden und Gehegen
-Statt zu warten kann man selbst mit anpacken (Knopf „🎮“ im Gebäude-/Gehege-Fenster, sobald etwas in Arbeit ist). Eine Runde dauert 25–30 s.
-- **Einsammeln & Verpacken** (alle Gehege): Produkte antippen, bevor sie verschwinden, Kisten/Eierkartons füllen, 💩 meiden.
-- **Mahlen, Pressen, Stampfen** (Mühle, Zuckermühle, Molkerei, Saftpresse, Weinkeller, Brauerei): Tempo im grünen Bereich halten.
-- **Backen & Rösten** (Bäckerei, Konditorei, Küche, Rösterei, Chocolaterie, Räucherei, Event-Stände): Bleche im goldenen Moment herausholen.
-- **Sortieren & Abfüllen** (übrige Gebäude): nur die richtigen Sachen vom Band packen.
-Ab 35 % ist die ganze Warteschlange sofort fertig (Gehege: die laufende Fütterung), dazu Extra-XP. Ab 90 % gibt es mit 35 % Chance ein Bonus-Stück und selten einen Edelstein. Inputs werden wie gewohnt verbraucht, daher bleibt die Wirtschaft im Gleichgewicht.
-Produktionszeiten wurden halbiert (Rezepte mind. 15 s), Tierprodukte sind 40 % schneller.
+## Betriebe mit Lieferkette
+Jedes Gebäude und jedes Gehege hat einen eigenen Betrieb (Knopf „🏭 Betrieb öffnen“) – wie der Hofladen mit eigenem Screen.
+- **Lieferkette:** vier Stationen hintereinander, oben als Leiste. Station 1 holt die Rohstoffe aus dem Lager, die letzte liefert die fertige Ware ins Lager. Zwischen den Stationen liegen Ablagen (2 + Betriebsstufe Plätze).
+- **Handarbeit:** Jede Station ist ein eigenes Handgriff-Spiel. Es gibt 16 Arten (Einsammeln, Auffangen, Bürsten/Scheren, Kurbeln, Temperatur halten, Ofen, Fließband, Verpacken, Abfüllen, Rühren, Schneiden, Takt, Rezept zusammenstellen, Gärkeller, Melken, Ausliefern). Jedes Gebäude kombiniert sie zu einer eigenen Kette mit eigenen Namen, Motiven, Personal und Maschinen.
+- **Betriebsstufen 1–5:** 1 alles von Hand · 2 erstes Personal · 3 Maschinen und Schulung · 4 Vorarbeiterin und Profi-Personal · 5 automatische Lieferkette. Jede Stufe braucht ein höheres Spielerlevel.
+- **Personal:** je Station eine Person, Stufe 1–3 (9/6/4 s pro Stück). Lohn ca. 9 % des Warenwerts pro Minute und Stufe – nur, wenn sie wirklich arbeitet. Fehlen Münzen, macht das Personal Pause.
+- **Maschinen:** arbeiten allein (16 s pro Stück, ohne Lohn), machen Personal 50 % schneller und Handgriffe 25 % ergiebiger.
+- **Vorarbeiterin:** Ist an jeder Station Personal oder eine Maschine, läuft der Betrieb weiter, während man auf dem Hof spielt (⚙️ über dem Gebäude). Bei geschlossenem Spiel läuft nichts.
+- **Automatische Lieferkette (Stufe 5):** Der Betrieb stellt selbst auf das Produkt um, das andere Betriebe, der Hofladen oder Aufträge gerade brauchen.
+- Die normale Produktion per Warteschlange bleibt zusätzlich erhalten. Rohstoffe werden in beiden Fällen gleich verbraucht.
+- Produktionszeiten der Warteschlange: halbiert (Rezepte mind. 15 s), Tierprodukte 40 % schneller.

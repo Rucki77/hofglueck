@@ -10,7 +10,7 @@ import { buildUI, refreshHUD, toast, showLevelUp, showWelcome, showDaily, showGi
 import * as C from './cloud';
 import { initInput, inertia } from './input';
 import { shopTick, shopFrame, shopOpen } from './shop';
-import { mgOpen, mgFrame } from './minigames';
+import { bizOpen, bizFrame, bizTick } from './biz';
 import { audio } from './audio';
 import { setSeason } from './sprites';
 
@@ -44,7 +44,7 @@ function loop() {
   G.flushChange();
   inertia(dt);
   shopTick(dt);
-  if (mgOpen()) mgFrame(); else if (shopOpen()) shopFrame(); else frame();
+  bizTick(dt); if (bizOpen()) bizFrame(); else if (shopOpen()) shopFrame(); else frame();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -67,7 +67,7 @@ setInterval(() => { if (G.dailyPending() && document.getElementById('modal')!.cl
 
 // Debug-Zugriff für Tests (nur mit #debug in der URL)
 if (location.hash.includes('debug')) {
-  Promise.all([import('./render'), import('./data'), import('./shop'), import('./minigames')]).then(([R, D, SH, MG]) => { (window as any).HG = { G, R, D, SH, MG }; });
+  Promise.all([import('./render'), import('./data'), import('./shop'), import('./biz'), import('./bizdata'), import('./ui')]).then(([R, D, SH, BZ, BD, UI]) => { (window as any).HG = { G, R, D, SH, BZ, BD, UI }; });
 }
 
 // Offline-Unterstützung (nicht in der Einzeldatei-Version)
