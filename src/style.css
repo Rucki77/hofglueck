@@ -289,9 +289,12 @@ textarea { width: 100%; border-radius: 12px; border: 2px solid #ecd9b4; padding:
 .photo a.btn { text-decoration: none; color: inherit; }
 .txt { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 2px solid #ecd9b4; font-family: inherit; font-size: 15px; user-select: text; -webkit-user-select: text; }
 
-.visitbar { position: absolute; top: calc(8px + var(--sat)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; background: rgba(255,250,236,.97); border: 2px solid #c79a5f; border-radius: 16px; box-shadow: var(--shadow); font-size: 14px; z-index: 5; max-width: calc(100vw - 16px); }
+.visitbar { position: absolute; top: calc(8px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 16px)); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; background: rgba(255,250,236,.97); border: 2px solid #c79a5f; border-radius: 16px; box-shadow: var(--shadow); font-size: 14px; z-index: 5; max-width: calc(100vw - 16px); }
 body.visiting .top, body.visiting .quests, body.visiting .toolbar, body.visiting .modechip { display: none !important; }
 .idcard { display: flex; align-items: center; gap: 10px; padding: 12px; background: #fff; border-radius: 16px; border: 2px solid #ecd9b4; flex-wrap: wrap; }
 .idcard small { width: 100%; color: #8a6a4a; }
 .idcard b { font-size: 28px; letter-spacing: 3px; flex: 1; }
 .giftsel { display: flex; gap: 10px; flex-wrap: wrap; padding: 8px; background: #fbf3e2; border-radius: 12px; margin: 6px 0; min-height: 40px; align-items: center; font-weight: 700; }
+
+.visitbar > span { flex: 1; min-width: 0; line-height: 1.25; }
+.visitbar .btn { flex: none; }

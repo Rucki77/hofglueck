@@ -53,25 +53,6 @@ export async function GET(req: Request): Promise<Response> {
       await del(p);
       return json({ ok: !!back?.ok, blob: !!process.env.BLOB_READ_WRITE_TOKEN });
     }
-    if (a === 'selftest') {
-      const base = 'https://x.local/api/farm';
-      const post = async (act: string, data: any) => { const r = await POST(new Request(`${base}?a=${act}`, { method: 'POST', body: JSON.stringify(data) })); return { s: r.status, d: await r.json() }; };
-      const getr = async (q: string): Promise<{ s: number; d: any }> => { const r: Response = await GET(new Request(`${base}?${q}`)); return { s: r.status, d: await r.json() }; };
-      const A = (await post('register', {})).d, B = (await post('register', {})).d;
-      const st = { ents: [{ id: 1, kind: 'house' }], ground: [], land: 0, level: 3, farmName: 'Testhof', play: 5000, cloud: { secret: 1 } };
-      const sv = await post('save', { id: A.id, key: A.key, state: st });
-      const bad = await post('save', { id: A.id, key: B.key, state: st });
-      const old = await post('save', { id: A.id, key: A.key, state: { ...st, play: 0 } });
-      st.play = 999999; await post('save', { id: A.id, key: A.key, state: st });
-      const old2 = await post('save', { id: A.id, key: A.key, state: { ...st, play: 1000 } });
-      const ld = await getr(`a=load&id=${A.id}&key=${A.key}`);
-      const vs = await getr(`a=visit&id=${A.id}`);
-      const gf = await post('gift', { id: B.id, key: B.key, to: A.id, items: [['wheat', 5]], fromName: 'B' });
-      const ib = await getr(`a=inbox&id=${A.id}&key=${A.key}`);
-      const ib2 = await getr(`a=inbox&id=${A.id}&key=${A.key}`);
-      await del([`meta/${A.id}.json`, `meta/${B.id}.json`, `farms/${A.id}.json`]);
-      return json({ reg: !!A.id && !!B.id, save: sv.s, badKey: bad.s, olderSmallDiff: old.s, olderBig: old2.s, load: ld.d?.state?.farmName, loadHasCloud: !!ld.d?.state?.cloud, visit: vs.d?.name, visitHasInv: 'inv' in (vs.d?.state || {}), gift: gf.s, inbox: ib.d?.gifts?.length, inboxAfter: ib2.d?.gifts?.length });
-    }
     if (a === 'visit') {
       if (!ID_RE.test(id)) return json({ error: 'bad_id' }, 400);
       const f = await readJson<{ name: string; level: number; state: any; updated: number }>(`farms/${id}.json`);

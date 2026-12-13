@@ -14,7 +14,16 @@ Läuft auf Handy, Tablet und PC – keine Installation, keine Anmeldung.
 - **⭐ Ziele**: Eine Questreihe (über 300 Ziele) und Erfolge mit Edelsteinen.
 - **Kamera**: Mit einem Finger ziehen, mit zwei Fingern (oder Mausrad) zoomen.
 
-Der Spielstand wird automatisch im Browser gespeichert. Unter ⚙️ lässt er sich als Code exportieren und auf einem anderen Gerät importieren.
+Weitere Funktionen:
+- 🎁 Tagesbonus (7-Tage-Serie) und 🎡 Glücksrad
+- 🐕 Haustiere (Hund, Katze, Gans) und eine Bäuerin, die über den Hof läuft
+- 🌦️ Wetter (Regen lässt Pflanzen schneller wachsen, danach Regenbogen) und Tag-Nacht-Zyklus
+- ❄️ Jahreszeiten nach echtem Datum und Events: Weihnachtsmarkt, Osterfest, Pfälzer Weinfest
+- 🎣 Angeln am See, 🐴 Lieferkutsche, 🧩 Sammlungen, 📸 Fotomodus, 🏡 eigener Hofname
+- ☁️ Cloud-Speicher, Höfe besuchen und Geschenke schicken
+- 📱 Installierbar als App (PWA), auch offline spielbar
+
+Der Spielstand wird automatisch im Browser und in der Cloud gesichert. Mit dem Geräte-Code (⚙️ → Freunde & Cloud) spielt man auf einem anderen Gerät weiter.
 
 ## Entwicklung
 
@@ -35,9 +44,14 @@ Technik: Vite + TypeScript, Canvas-2D-Rendering. Alle Grafiken werden zur Laufze
 | `src/ui.ts` | HUD und Menüs |
 | `src/input.ts` | Touch-/Maussteuerung |
 | `src/audio.ts` | Synthetisierte Soundeffekte und Musik |
+| `src/cloud.ts` | Cloud-Sync, Besuche, Geschenke (Client) |
+| `api/farm.ts` | Vercel-Funktion mit privatem Blob-Speicher |
+| `public/sw.js` | Service Worker für Offline-Betrieb |
+
+Testen mit Datum: `?date=2026-04-01` simuliert ein Datum (Jahreszeit/Event).
 
 Das Spielkonzept steht in [GAME_DESIGN.md](GAME_DESIGN.md).
 
 ## Deployment
 
-Vercel erkennt das Projekt automatisch als Vite-App (Build: `npm run build`, Output: `dist`).
+Vercel erkennt das Projekt automatisch als Vite-App (Build: `npm run build`, Output: `dist`). Die Cloud-Funktionen brauchen einen privaten Vercel-Blob-Store, verbunden mit dem Projekt (Umgebungsvariable `BLOB_READ_WRITE_TOKEN`).
