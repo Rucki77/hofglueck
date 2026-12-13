@@ -55,3 +55,12 @@ Die XP-Kurve wird nicht von Hand gesetzt, sondern aus einem Spielermodell abgele
 - Personal: Kassiererin (Laden läuft dann auch, während man auf dem Hof ist), Lagerist (füllt automatisch nach), Marktschreier (mehr Kundschaft). Löhne pro Minute ≈ 6 % des erwarteten Umsatzes je Stufe.
 - 5 Ladenstufen (3 → 10 Regale), 6 Extras, Ruf 1–5 Sterne, 6 Stammkunden mit Herzen (5 Herzen = +10 💎 und Dauer-Trinkgeld).
 - Der Laden ist durch die Warenmenge begrenzt und ergänzt die Aufträge, statt die 100-Stunden-Kurve zu verkürzen.
+
+## Mini-Spiele in Gebäuden und Gehegen
+Statt zu warten kann man selbst mit anpacken (Knopf „🎮“ im Gebäude-/Gehege-Fenster, sobald etwas in Arbeit ist). Eine Runde dauert 25–30 s.
+- **Einsammeln & Verpacken** (alle Gehege): Produkte antippen, bevor sie verschwinden, Kisten/Eierkartons füllen, 💩 meiden.
+- **Mahlen, Pressen, Stampfen** (Mühle, Zuckermühle, Molkerei, Saftpresse, Weinkeller, Brauerei): Tempo im grünen Bereich halten.
+- **Backen & Rösten** (Bäckerei, Konditorei, Küche, Rösterei, Chocolaterie, Räucherei, Event-Stände): Bleche im goldenen Moment herausholen.
+- **Sortieren & Abfüllen** (übrige Gebäude): nur die richtigen Sachen vom Band packen.
+Ab 35 % ist die ganze Warteschlange sofort fertig (Gehege: die laufende Fütterung), dazu Extra-XP. Ab 90 % gibt es mit 35 % Chance ein Bonus-Stück und selten einen Edelstein. Inputs werden wie gewohnt verbraucht, daher bleibt die Wirtschaft im Gleichgewicht.
+Produktionszeiten wurden halbiert (Rezepte mind. 15 s), Tierprodukte sind 40 % schneller.

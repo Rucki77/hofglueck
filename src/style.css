@@ -337,3 +337,14 @@ body.inshop #ui .top, body.inshop #ui .quests, body.inshop #ui .toolbar, body.in
 .goal.staff .btn small { font-size: 11px; font-weight: 600; }
 .hearts { font-size: 12px; letter-spacing: -1px; }
 #ui { z-index: 5; }
+
+/* Mini-Spiele */
+.mgscreen { position: fixed; inset: 0; z-index: 4; background: #3f2a1a; }
+.mgscreen canvas { position: absolute; inset: 0; touch-action: none; }
+.mgtimer { position: absolute; top: calc(62px + var(--sat)); left: 16px; right: 16px; height: 14px; border-radius: 9px; background: rgba(0,0,0,.35); overflow: hidden; }
+.mgtimer i { display: block; height: 100%; background: linear-gradient(90deg, #ffca28, #ff7043); border-radius: 9px; }
+.mgcard { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(30,20,10,.45); z-index: 2; }
+.mgstars { font-size: 44px; letter-spacing: 4px; }
+.mgstars .dim { filter: grayscale(1); opacity: .3; }
+.btn.mg { background: linear-gradient(#ffd166, #f4a72c); color: #4a2a0a; box-shadow: inset 0 -3px 0 rgba(140,80,0,.35); }
+body.inmg #ui .top, body.inmg #ui .quests, body.inmg #ui .toolbar, body.inmg #ui .favbar, body.inmg #ui .modechip { display: none !important; }

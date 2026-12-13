@@ -20,6 +20,7 @@ Weitere Funktionen:
 - 🌦️ Wetter (Regen lässt Pflanzen schneller wachsen, danach Regenbogen) und Tag-Nacht-Zyklus
 - ❄️ Jahreszeiten nach echtem Datum und Events: Weihnachtsmarkt, Osterfest, Pfälzer Weinfest
 - 🏪 Hofladen als Mini-Spiel (ab Level 6): Regale befüllen, Kundschaft abkassieren, Personal einstellen, Laden ausbauen, Stammkunden gewinnen
+- 🎮 Mini-Spiele für jedes Gebäude und Gehege: Einsammeln & Verpacken, Mahlen/Pressen, Backen, Sortieren – gut gespielt ist die Produktion sofort fertig
 - ⏱️ Countdowns auf dem Hof und eine einblendbare ⭐ Favoritenleiste
 - 🎣 Angeln am See, 🐴 Lieferkutsche, 🧩 Sammlungen, 📸 Fotomodus, 🏡 eigener Hofname
 - ☁️ Cloud-Speicher, Höfe besuchen und Geschenke schicken
@@ -46,6 +47,7 @@ Technik: Vite + TypeScript, Canvas-2D-Rendering. Alle Grafiken werden zur Laufze
 | `src/ui.ts` | HUD und Menüs |
 | `src/input.ts` | Touch-/Maussteuerung |
 | `src/audio.ts` | Synthetisierte Soundeffekte und Musik |
+| `src/minigames.ts` | Mini-Spiele für Gebäude und Gehege |
 | `src/shop.ts` | Mini-Spiel Hofladen (Simulation, Laden-Screen, Personal, Ausbau) |
 | `src/cloud.ts` | Cloud-Sync, Besuche, Geschenke (Client) |
 | `api/farm.ts` | Vercel-Funktion mit privatem Blob-Speicher |

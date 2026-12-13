@@ -517,6 +517,47 @@ export function instantFinish(e: Entity): boolean {
   sound('quest'); changed(); return true;
 }
 
+// ── Mini-Spiele: laufende Produktion durch Spielen fertigstellen ──
+export function mgJob(e: Entity) {
+  if (e.kind === 'building') return (e.queue || []).find(j => j.t1 > now()) || null;
+  return null;
+}
+export function mgPossible(e: Entity) {
+  if (e.kind === 'building') return !!mgJob(e);
+  if (e.kind === 'pen') return !!e.fed && !penReady(e);
+  return false;
+}
+export function mgFinish(e: Entity, score: number) {
+  stat('minigames');
+  const res = { finished: false, bonus: 0, xp: 0, gem: false, item: '', count: 0 };
+  res.xp = 1 + Math.round(score * 4);
+  if (score < 0.35) { addXp(res.xp); changed(); return res; }
+  const t = now();
+  if (e.kind === 'building') {
+    // Ganze Warteschlange fertigstellen (auch Teile, die während des Spiels schon fertig wurden)
+    const q = e.queue || [];
+    for (const j of q) { if (j.t1 > t) { j.t1 = t; j.t0 = Math.min(j.t0, t); } }
+    const last = q[q.length - 1];
+    if (!last) { addXp(res.xp); changed(); return res; }
+    res.item = last.r; res.count = q.length;
+    for (const j of q) res.xp += Math.round(ITEMS.get(j.r)!.xp * score);
+    collectBuilding(e);
+  } else if (e.kind === 'pen' && e.fed) {
+    const a = animalById.get(e.def)!;
+    res.item = a.product; res.count = 1;
+    if (e.fed.t1 > t) e.fed.t1 = t;
+    collectPen(e);
+    res.xp += Math.round(ITEMS.get(a.product)!.xp * score);
+  } else { addXp(res.xp); changed(); return res; }
+  res.finished = true;
+  if (score >= 0.9 && Math.random() < 0.35) { res.bonus = 1; addItem(res.item, 1); }
+  if (score >= 0.9 && Math.random() < 0.06) { res.gem = true; S.gems++; }
+  if (score >= 0.9) stat('mgperfect');
+  addXp(res.xp);
+  changed();
+  return res;
+}
+
 // ── Tiere ──────────────────────────────────────────────────
 export const penReady = (e: Entity) => !!e.fed && now() >= e.fed.t1;
 export function feedPen(e: Entity): boolean {
@@ -691,6 +732,7 @@ export const QUESTS: Quest[] = (() => {
     for (const t of TREES) if (t.level === L) add(L, `Pflanze 2× ${t.name}`, '🌳', 'own', 'tree:' + t.id, 2);
     EXPANSIONS.forEach((e, i) => { if (i > 0 && e.level === L) add(L, `Erweitere deinen Hof auf ${e.size}×${e.size}`, '🗺️', 'land', 'land', i); });
     if (L === SHOP_LEVEL) { add(L, 'Baue den Hofladen', '🏪', 'count', 'shop:built', 1); add(L, 'Bediene 5 Kunden im Hofladen', '🛎️', 'count', 'shop:served', 5); }
+    if (L === 4) add(L, 'Spiele ein Mini-Spiel in einem Gebäude', '🎮', 'count', 'minigames', 1);
     if (L === 7) add(L, 'Stelle eine Kassiererin ein', '👩‍💼', 'count', 'shop:hire', 1);
     if (L > SHOP_LEVEL && L % 4 === 0) add(L, `Bediene ${10 + L} Kunden im Hofladen`, '🛎️', 'count', 'shop:served', 10 + L);
     if (L === 9) add(L, 'Baue den Hofladen auf Stufe 2 aus', '🏪', 'count', 'shop:upgrade', 1);
@@ -748,6 +790,7 @@ export const ACHIEVEMENTS = [
   { id: 'coins', name: 'Kaufmann', icon: '🪙', key: 'coins', tiers: [1e3, 2e4, 2e5, 2e6, 2e7] },
   { id: 'variety', name: 'Sammler', icon: '📚', key: 'variety', tiers: [5, 20, 40, 65, 95] },
   { id: 'plant', name: 'Säemann', icon: '🌱', key: 'plant', tiers: [50, 300, 1500, 6000, 25000] },
+  { id: 'minigames', name: 'Selbst ist die Bäuerin', icon: '🎮', key: 'minigames', tiers: [5, 25, 100, 300, 1000] },
   { id: 'shop', name: 'Ladenbesitzer', icon: '🏪', key: 'shop:served', tiers: [25, 150, 600, 2500, 10000] },
 ];
 export const ACH_GEMS = [2, 4, 6, 10, 15];
