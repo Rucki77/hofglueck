@@ -31,7 +31,7 @@ export interface State {
   stats: Record<string, number>;
   questsDone: string[]; questBase: Record<string, number>;
   ach: Record<string, number>;
-  settings: { sound: boolean; daynight: boolean; music: boolean };
+  settings: { sound: boolean; daynight: boolean; music: boolean; timers: boolean };
   seed: string; created: number; play: number; tutorial: number;
   daily: { last: string; streak: number };
   wheel: { last: string };
@@ -45,6 +45,7 @@ export interface State {
   pwaHint: boolean;
   ev: Record<string, { n: number; claimed: number }>;
   friends: { id: string; name: string }[];
+  favs: string[]; favOpen: boolean;
 }
 
 // ── Events ──────────────────────────────────────────────────
@@ -121,7 +122,7 @@ export function newGame(): State {
     v: 1, coins: 600, gems: 10, xp: 0, level: 1, land: 0,
     ground: new Array(MAP * MAP).fill(0), ents: [], nextId: 1, inv: { wheat: 4 },
     orders: [], refill: [], stats: {}, questsDone: [], questBase: {}, ach: {},
-    settings: { sound: true, daynight: true, music: false }, seed: 'wheat', created: t, play: 0, tutorial: 0,
+    settings: { sound: true, daynight: true, music: false, timers: true }, seed: 'wheat', created: t, play: 0, tutorial: 0,
     ...extraDefaults(),
   };
   S = st;
@@ -210,14 +211,14 @@ function newGameShape(): State {
   return {
     v: 1, coins: 0, gems: 0, xp: 0, level: 1, land: 0, ground: new Array(MAP * MAP).fill(0), ents: [], nextId: 1,
     inv: {}, orders: [], refill: [], stats: {}, questsDone: [], questBase: {}, ach: {},
-    settings: { sound: true, daynight: true, music: false }, seed: 'wheat', created: now(), play: 0, tutorial: 0,
+    settings: { sound: true, daynight: true, music: false, timers: true }, seed: 'wheat', created: now(), play: 0, tutorial: 0,
     ...extraDefaults(),
   };
 }
 function extraDefaults() {
   return {
     daily: { last: '', streak: 0 }, wheel: { last: '' }, pets: [] as { id: string; last: number }[], farmName: 'Mein Hof',
-    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false, ev: {} as Record<string, { n: number; claimed: number }>, friends: [] as { id: string; name: string }[],
+    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false, ev: {} as Record<string, { n: number; claimed: number }>, friends: [] as { id: string; name: string }[], favs: ['harvestall', 'replant', 'collect', 'move'], favOpen: true,
   };
 }
 export async function exportSave(): Promise<string> {
@@ -288,6 +289,12 @@ export function addXp(n: number, at?: { x: number; y: number }) {
   changed();
 }
 export const fmt = (n: number) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' Mio' : n >= 10000 ? Math.round(n / 1000) + 'k' : String(Math.round(n));
+export function fmtClock(sec: number) {
+  sec = Math.max(0, Math.ceil(sec));
+  if (sec < 60) return sec + 's';
+  const m = Math.floor(sec / 60), r = sec % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
 export function fmtTime(sec: number) {
   sec = Math.max(0, Math.ceil(sec));
   if (sec < 60) return sec + 's';

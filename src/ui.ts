@@ -41,6 +41,7 @@ export function buildUI() {
   </div>
   <div class="quests" id="quests"></div>
   <div class="modechip hidden" id="modechip"></div>
+  <div class="favbar" id="favbar"></div>
   <div class="toolbar">
     <button data-act="hand" class="tb on"><span>👆</span><i>Hand</i></button>
     <button data-act="seed" class="tb"><span>🌱</span><i>Säen</i></button>
@@ -70,6 +71,7 @@ export function buildUI() {
   grab.addEventListener('pointermove', e => { if (!sy) return; dy = Math.max(0, e.clientY - sy); sheet.style.transform = `translateY(${dy}px)`; });
   grab.addEventListener('pointerup', () => { sheet.style.transform = ''; if (dy > 80) closeSheet(); sy = 0; });
   refreshHUD();
+  updateFavbar();
   setInterval(liveUpdate, 250);
 }
 
@@ -88,6 +90,7 @@ export function setMode(m: Mode) {
   if (m !== 'move') ui.moving = null;
   ghost.on = false;
   setGrid(m === 'place' || m === 'move');
+  updateFavbar();
   root().querySelectorAll<HTMLButtonElement>('.toolbar .tb').forEach(b => b.classList.toggle('on', b.dataset.act === m || (m === 'seed' && b.dataset.act === 'seed') || ((m === 'move' || m === 'remove') && b.dataset.act === 'tools') || (m === 'place' && b.dataset.act === 'shop')));
   updateModeChip();
 }
@@ -421,17 +424,75 @@ function openTools() {
       <button class="tool" data-t="social"><span>👫</span><b>Freunde & Cloud</b><small>Höfe besuchen, Geschenke schicken, auf anderem Gerät spielen</small></button>
     </div>`;
     wire(el);
-    el.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.onclick = () => {
-      audio.click();
-      const t = b.dataset.t!;
-      if (t === 'move' || t === 'remove') { closeSheet(); setMode(t); return; }
-      if (t === 'fish') { closeSheet(); openFishing(); return; }
-      if (t === 'photo') { closeSheet(); takePhoto(); return; }
-      if (t === 'social') { openSocial(); return; }
-      if (t === 'harvestall') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'plot' && G.isRipe(e)) n += +G.harvest(e); else if (e.kind === 'tree') n += +G.harvestTree(e); } toast(n ? `${n}× geerntet!` : 'Gerade ist nichts reif', n ? 'good' : 'info'); closeSheet(); }
-      if (t === 'replant') { let n = 0; for (const e of [...S.ents]) if (e.kind === 'plot' && !e.crop && G.plant(e.x, e.y, S.seed, true)) n++; toast(n ? `${n} Felder bepflanzt` : 'Keine leeren Felder (oder zu wenig Münzen)', n ? 'good' : 'info'); closeSheet(); }
-      if (t === 'collect') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'building') n += G.collectBuilding(e); if (e.kind === 'pen') { if (G.collectPen(e)) n++; if (!e.fed) { const a = animalById.get(e.def)!; if (G.has(a.feed)) G.feedPen(e); } } } toast(n ? `${n}× eingesammelt` : 'Noch nichts fertig', n ? 'good' : 'info'); closeSheet(); }
+    el.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.onclick = () => { audio.click(); runTool(b.dataset.t!); });
+  });
+}
+export function runTool(t: string) {
+  if (t.startsWith('seed:')) {
+    const c = cropById.get(t.slice(5));
+    if (!c) return;
+    if (c.level > S.level) { audio.error(); toast(`${c.name} gibt es ab Level ${c.level}`, 'bad'); return; }
+    closeSheet(); S.seed = c.id;
+    if (ui.mode === 'seed') updateModeChip(); else setMode('seed');
+    updateFavbar(); return;
+  }
+  if (t === 'move' || t === 'remove') { closeSheet(); setMode(ui.mode === t ? 'hand' : t); return; }
+  if (t === 'fish') { closeSheet(); openFishing(); return; }
+  if (t === 'photo') { closeSheet(); takePhoto(); return; }
+  if (t === 'social') { openSocial(); return; }
+  if (t === 'wheel') { closeSheet(); openWheel(); return; }
+  if (t === 'inv') { openInventory(); return; }
+  if (t === 'orders') { openOrders(); return; }
+  if (t === 'shop') { openShop(lastShopTab); return; }
+  if (t === 'harvestall') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'plot' && G.isRipe(e)) n += +G.harvest(e); else if (e.kind === 'tree') n += +G.harvestTree(e); } toast(n ? `${n}× geerntet!` : 'Gerade ist nichts reif', n ? 'good' : 'info'); closeSheet(); }
+  if (t === 'replant') { let n = 0; for (const e of [...S.ents]) if (e.kind === 'plot' && !e.crop && G.plant(e.x, e.y, S.seed, true)) n++; toast(n ? `${n} Felder mit ${cropById.get(S.seed)!.icon} bepflanzt` : 'Keine leeren Felder (oder zu wenig Münzen)', n ? 'good' : 'info'); closeSheet(); }
+  if (t === 'collect') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'building') n += G.collectBuilding(e); if (e.kind === 'pen') { if (G.collectPen(e)) n++; if (!e.fed) { const a = animalById.get(e.def)!; if (G.has(a.feed)) G.feedPen(e); } } } toast(n ? `${n}× eingesammelt` : 'Noch nichts fertig', n ? 'good' : 'info'); closeSheet(); }
+}
+
+// ── Favoriten-Leiste ──────────────────────────────────────
+const FAV_TOOLS: [string, string, string][] = [
+  ['harvestall', '🧺', 'Alles ernten'], ['replant', '🔁', 'Alles nachsäen'], ['collect', '📥', 'Alles einsammeln'],
+  ['move', '✋', 'Bewegen'], ['remove', '🗑️', 'Entfernen'], ['fish', '🎣', 'Angeln'], ['wheel', '🎡', 'Glücksrad'],
+  ['inv', '📦', 'Lager'], ['orders', '📋', 'Aufträge'], ['shop', '🛒', 'Bauen'], ['photo', '📸', 'Foto'], ['social', '👫', 'Freunde'],
+];
+const MAX_FAVS = 7;
+function favInfo(id: string): { icon: string; name: string; badge?: string } | null {
+  if (id.startsWith('seed:')) { const c = cropById.get(id.slice(5)); return c ? { icon: c.icon, name: `${c.name} säen`, badge: '🌱' } : null; }
+  const t = FAV_TOOLS.find(x => x[0] === id);
+  return t ? { icon: t[1], name: t[2] } : null;
+}
+export function updateFavbar() {
+  const bar = document.getElementById('favbar');
+  if (!bar) return;
+  const open = S.favOpen;
+  bar.classList.toggle('closed', !open);
+  const items = S.favs.map(id => ({ id, info: favInfo(id) })).filter(x => x.info);
+  const active = (id: string) => (id.startsWith('seed:') ? ui.mode === 'seed' && S.seed === id.slice(5) : ui.mode === id);
+  bar.innerHTML = `<button class="fav-toggle" id="favToggle" aria-label="Favoriten">${open ? '⭐ ›' : '‹ ⭐'}</button>` + (open ? `<div class="fav-list">${items.map(({ id, info }) => `<button class="fav${active(id) ? ' on' : ''}" data-fav="${id}" title="${esc(info!.name)}"><span>${info!.icon}</span>${info!.badge ? `<em>${info!.badge}</em>` : ''}</button>`).join('')}<button class="fav edit" id="favEdit" title="Favoriten bearbeiten">✏️</button></div>` : '');
+  (bar.querySelector('#favToggle') as HTMLElement).onclick = () => { audio.click(); S.favOpen = !S.favOpen; G.save(); updateFavbar(); };
+  const ed = bar.querySelector('#favEdit') as HTMLElement | null; if (ed) ed.onclick = () => { audio.click(); openFavEditor(); };
+  bar.querySelectorAll<HTMLElement>('[data-fav]').forEach(b => {
+    b.onclick = () => { audio.click(); runTool(b.dataset.fav!); updateFavbar(); };
+  });
+}
+function openFavEditor() {
+  openSheet(el => {
+    const sel = new Set(S.favs);
+    const tile = (id: string, icon: string, name: string, lock = 0) => `<button class="card favpick${sel.has(id) ? ' sel' : ''}${lock ? ' locked' : ''}" data-fp="${id}"><div class="cic">${icon}</div><div class="cn">${esc(name)}</div>${lock ? `<div class="lock">🔒 Level ${lock}</div>` : sel.has(id) ? `<div class="meta"><b>Platz ${S.favs.indexOf(id) + 1}</b></div>` : ''}</button>`;
+    el.innerHTML = head('⭐ Favoriten', `Wähle bis zu ${MAX_FAVS} Schnellzugriffe für die Leiste am rechten Rand (${S.favs.length}/${MAX_FAVS}). Reihenfolge = Reihenfolge des Antippens.`) +
+      `<h3 class="evh">Werkzeuge</h3><div class="grid">${FAV_TOOLS.map(([id, ic, n]) => tile(id, ic, n)).join('')}</div>
+      <h3 class="evh">Schnell säen</h3><div class="grid">${CROPS.map(c => tile('seed:' + c.id, c.icon, c.name, c.level > S.level ? c.level : 0)).join('')}</div>
+      <div class="rowbtns"><button class="btn" id="favReset">Standard wiederherstellen</button></div>`;
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-fp]').forEach(b => b.onclick = () => {
+      const id = b.dataset.fp!;
+      if (b.classList.contains('locked')) { audio.error(); return; }
+      if (sel.has(id)) S.favs = S.favs.filter(x => x !== id);
+      else { if (S.favs.length >= MAX_FAVS) { audio.error(); toast(`Höchstens ${MAX_FAVS} Favoriten – entferne erst einen`, 'bad'); return; } S.favs = [...S.favs, id]; }
+      if (!S.favOpen) S.favOpen = true;
+      audio.click(); G.save(); updateFavbar(); sheetRender!();
     });
+    (el.querySelector('#favReset') as HTMLElement).onclick = () => { S.favs = ['harvestall', 'replant', 'collect', 'move']; G.save(); updateFavbar(); sheetRender!(); };
   });
 }
 
@@ -533,6 +594,8 @@ function openSettings() {
       <label class="sw"><input type="checkbox" id="sSound" ${S.settings.sound ? 'checked' : ''}><span>🔊 Soundeffekte</span></label>
       <label class="sw"><input type="checkbox" id="sMusic" ${S.settings.music ? 'checked' : ''}><span>🎵 Hintergrundmusik</span></label>
       <label class="sw"><input type="checkbox" id="sDay" ${S.settings.daynight ? 'checked' : ''}><span>🌙 Tag-Nacht-Zyklus</span></label>
+      <label class="sw"><input type="checkbox" id="sTimers" ${S.settings.timers ? 'checked' : ''}><span>⏱️ Countdowns auf dem Hof anzeigen</span></label>
+      <button class="btn" id="favSettings" style="margin-top:4px">⭐ Favoriten-Leiste bearbeiten</button>
       <h3>☁️ Cloud & Freunde</h3>
       <button class="btn" id="openSocial">👫 Freunde & Cloud öffnen</button>
       <h3>💾 Spielstand (Code)</h3>
@@ -557,6 +620,8 @@ function openSettings() {
     (el.querySelector('#openSocial') as HTMLElement).onclick = () => openSocial();
     (el.querySelector('#sSound') as HTMLInputElement).onchange = ev => { S.settings.sound = (ev.target as HTMLInputElement).checked; G.save(); };
     (el.querySelector('#sMusic') as HTMLInputElement).onchange = ev => { S.settings.music = (ev.target as HTMLInputElement).checked; audio.music(S.settings.music); G.save(); };
+    (el.querySelector('#sTimers') as HTMLInputElement).onchange = ev => { S.settings.timers = (ev.target as HTMLInputElement).checked; G.save(); };
+    (el.querySelector('#favSettings') as HTMLElement).onclick = () => openFavEditor();
     (el.querySelector('#sDay') as HTMLInputElement).onchange = ev => { S.settings.daynight = (ev.target as HTMLInputElement).checked; G.save(); };
     (el.querySelector('#exp') as HTMLElement).onclick = async () => {
       const code = await G.exportSave(); const ta = el.querySelector('#code') as HTMLTextAreaElement; ta.value = code; ta.select();

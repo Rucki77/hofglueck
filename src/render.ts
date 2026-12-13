@@ -1,5 +1,5 @@
 import { MAP, cropById, treeById, animalById, buildingById, decoById, ITEMS, EXPANSIONS, activeEvent } from './data';
-import { S, Entity, LAKE, isWater, landBounds, entAt, doneJobs, penReady, isRipe, now, PATHS, nextExpansion, inMap, weather, season } from './game';
+import { S, Entity, LAKE, isWater, landBounds, entAt, doneJobs, penReady, isRipe, now, PATHS, nextExpansion, inMap, weather, season, fmtClock } from './game';
 import {
   TW, TH, SS, Sprite, grassTile, soilTile, pathTile, cropSprite, treeSprite, obstacleSprite, buildingSprite, houseSprite,
   penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso, petSprite, farmerSprite, SEASON,
@@ -166,6 +166,40 @@ const forest: { fx: number; fy: number; k: number }[] = [];
   }
 })();
 
+// ── Countdowns ─────────────────────────────────────────────
+interface Timer { x: number; y: number; sec: number; p: number; kind: 'pill' | 'bar'; extra?: string }
+const timers: Timer[] = [];
+function queueTimer(wx: number, wy: number, sec: number, p: number, kind: Timer['kind'], extra?: string) { timers.push({ x: wx, y: wy, sec, p: Math.max(0, Math.min(1, p)), kind, extra }); }
+function drawTimers() {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const tm of timers) {
+    const s = worldToScreen(tm.x, tm.y);
+    if (s.x < -80 || s.x > W + 80 || s.y < -40 || s.y > H + 40) continue;
+    const txt = fmtClock(tm.sec) + (tm.extra || '');
+    if (tm.kind === 'pill') {
+      const fs = Math.round(Math.max(10, Math.min(13, 11 * cam.z * 1.5)));
+      ctx.font = `700 ${fs}px Fredoka, sans-serif`;
+      const tw = ctx.measureText(txt).width, h = fs + 6, r = h / 2 - 2.5;
+      const w = tw + h + 6, x = s.x - w / 2, y = s.y - h / 2;
+      ctx.fillStyle = 'rgba(45,30,18,0.72)'; rr(x, y, w, h, h / 2); ctx.fill();
+      const cx = x + h / 2 + 1, cy = s.y;
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#8ee05a'; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + tm.p * Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.fillText(txt, x + h + 2 + tw / 2, cy + 0.5);
+    } else {
+      const w = 74 * Math.max(0.72, Math.min(1.1, cam.z * 1.2)), h = 16;
+      const x = s.x - w / 2, y = s.y;
+      ctx.fillStyle = 'rgba(40,30,20,0.6)'; rr(x - 2, y - 2, w + 4, h + 4, 9); ctx.fill();
+      ctx.fillStyle = '#fffaf0'; rr(x, y, w, h, 8); ctx.fill();
+      const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#9be36a'); g.addColorStop(1, '#4caf50');
+      ctx.fillStyle = g; rr(x, y, Math.max(h, w * tm.p), h, 8); ctx.fill();
+      ctx.font = '700 11px Fredoka, sans-serif';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.strokeText('⏱ ' + txt, s.x, y + h / 2 + 0.5);
+      ctx.fillStyle = '#2f2418'; ctx.fillText('⏱ ' + txt, s.x, y + h / 2 + 0.5);
+    }
+  }
+}
+
 // ── Hilfen ─────────────────────────────────────────────────
 function draw(sp: Sprite, wx: number, wy: number, alpha = 1, skew = 0, scale = 1) {
   const k = cam.z / SS * scale;
@@ -304,6 +338,7 @@ export function frame() {
     bf.fx += dx / d * dt * 0.8 + Math.sin(t * 3 + bf.ph) * dt * 0.6; bf.fy += dy / d * dt * 0.8 + Math.cos(t * 2.4 + bf.ph) * dt * 0.6;
     if (visible(bf.fx, bf.fy)) items.push({ d: bf.fx + bf.fy + 3, f: () => drawButterfly(bf, t) });
   }
+  timers.length = 0;
   items.sort((a, b2) => a.d - b2.d);
   for (const it of items) it.f();
 
@@ -348,6 +383,9 @@ export function frame() {
   if (S.settings.daynight) dayNight(wall, t);
   drawWeather(dt, t, wall);
   drawFlyers(tNow);
+
+  // Countdowns (über allem gut lesbar)
+  drawTimers();
 
   // 8) Schwebende Texte
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -457,6 +495,8 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       const sway = Math.sin(t * 1.6 + e.x * 0.7 + e.y * 0.4) * 0.05;
       draw(cropSprite(c.id, st), w.x, w.y, 1, sway);
       if (st === 3 && Math.sin(t * 2 + e.x * 1.3 + e.y * 2.1) > 0.93) sparkle(w.x, w.y - 30, t + e.x);
+      const tapped = hover.x === e.x && hover.y === e.y && performance.now() - hover.t < 4000;
+      if (st < 3 && S.settings.timers && (cam.z >= 0.42 || tapped)) queueTimer(w.x, w.y - 4, (e.crop.t1 - wall) / 1000, p, 'pill');
       break;
     }
     case 'tree': {
@@ -466,6 +506,10 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       const sway = Math.sin(t * 1.1 + e.x + e.y) * 0.015;
       draw(treeSprite(tr.id, st as 0 | 1 | 2), w.x, w.y, 1, sway);
       if (st === 2 && Math.sin(t * 2.2 + e.x * 1.7) > 0.9) sparkle(w.x + 10, w.y - 90, t);
+      if (st < 2 && S.settings.timers && cam.z >= 0.35) {
+        const t0 = young ? (e.t0 || 0) : (e.ready || 0) - tr.cycle * 1000;
+        queueTimer(w.x, w.y + 14, ((e.ready || 0) - wall) / 1000, (wall - t0) / ((e.ready || 0) - t0), 'pill');
+      }
       break;
     }
     case 'obstacle': draw(obstacleSprite(e.def, !!e.flip), w.x, w.y); break;
@@ -498,7 +542,11 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       else if (!busy && !(e.queue || []).length) bubble(w.x, w.y - 190, '💤', t, undefined, true);
       // Fortschrittsbalken
       const cur = (e.queue || []).find(j => j.t0 <= wall && j.t1 > wall);
-      if (cur) progressBar(w.x, w.y + 40, (wall - cur.t0) / (cur.t1 - cur.t0));
+      if (cur) {
+        const waiting = (e.queue || []).filter(j => j.t0 > wall).length;
+        if (S.settings.timers) queueTimer(w.x, w.y + 36, (cur.t1 - wall) / 1000, (wall - cur.t0) / (cur.t1 - cur.t0), 'bar', waiting ? `  +${waiting}` : '');
+        else progressBar(w.x, w.y + 40, (wall - cur.t0) / (cur.t1 - cur.t0));
+      }
       break;
     }
     case 'pen': {
@@ -533,6 +581,7 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       draw(penSprite(a.id, 'front'), w.x, w.y);
       if (penReady(e)) bubble(w.x, w.y - 150, a.productIcon, t, '×' + e.fed!.n);
       else if (!e.fed) bubble(w.x, w.y - 140, ITEMS.get(a.feed)!.icon, t, undefined, true);
+      else if (S.settings.timers) queueTimer(w.x, w.y + 66, (e.fed.t1 - wall) / 1000, (wall - e.fed.t0) / (e.fed.t1 - e.fed.t0), 'bar');
       else progressBar(w.x, w.y + 70, (wall - e.fed.t0) / (e.fed.t1 - e.fed.t0));
       break;
     }

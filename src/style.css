@@ -298,3 +298,24 @@ body.visiting .top, body.visiting .quests, body.visiting .toolbar, body.visiting
 
 .visitbar > span { flex: 1; min-width: 0; line-height: 1.25; }
 .visitbar .btn { flex: none; }
+
+/* Favoriten-Leiste */
+.favbar { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; z-index: 3; }
+.fav-toggle { padding: 7px 10px 7px 12px; border-radius: 14px 0 0 14px; background: linear-gradient(#a4723f, #7b4f2a); color: #fff; font-weight: 700; font-size: 14px; border: 3px solid #5d3a1d; border-right: 0; box-shadow: 0 4px 0 rgba(50,28,10,.35); }
+.fav-list { display: flex; flex-direction: column; gap: 6px; padding: 7px 6px 7px 7px; margin-right: 6px; background: linear-gradient(#a4723f, #7b4f2a); border: 3px solid #5d3a1d; border-radius: 20px; box-shadow: 0 6px 0 rgba(50,28,10,.4), 0 10px 22px rgba(0,0,0,.25); max-height: calc(100vh - 260px); overflow-y: auto; scrollbar-width: none; }
+.fav-list::-webkit-scrollbar { display: none; }
+.fav { position: relative; width: 50px; height: 50px; flex: none; border-radius: 14px; background: linear-gradient(#fffaf0, #efdcb5); box-shadow: inset 0 -3px 0 rgba(120,80,40,.3); display: grid; place-items: center; transition: transform .1s; }
+.fav span { font-size: 25px; line-height: 1; }
+.fav em { position: absolute; right: -3px; bottom: -3px; font-style: normal; font-size: 13px; background: #fff; border-radius: 50%; padding: 1px; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.fav:active { transform: scale(.9); }
+.fav.on { background: linear-gradient(#c8f19a, #79c94a); box-shadow: inset 0 -3px 0 rgba(40,100,20,.4), 0 0 0 2px #fff; }
+.fav.edit { width: 50px; height: 34px; background: rgba(255,250,240,.75); }
+.fav.edit { font-size: 16px; }
+.favbar.closed .fav-toggle { padding: 9px 10px 9px 12px; }
+.favpick.sel { border-color: #f4b400; box-shadow: 0 3px 0 #c98800, 0 0 0 3px rgba(244,180,0,.3); }
+body.visiting .favbar { display: none !important; }
+@media (min-width: 601px) { .toasts { right: 84px; } }
+@media (max-width: 440px) { .fav { width: 46px; height: 46px; } .fav span { font-size: 22px; } .fav.edit { width: 46px; } }
+.backdrop { z-index: 5; }
+.sheet { z-index: 6; }
+.modechip > span { white-space: nowrap; }
