@@ -52,6 +52,8 @@ export const audio = {
     else if (id === 'chicken' || id === 'quail' || id === 'duck' || id === 'peacock') { for (let i = 0; i < 3; i++) tone(id === 'duck' ? 380 : 900 + i * 60, 0.07, id === 'duck' ? 'sawtooth' : 'square', 0.04, i * 0.09, 0.8); }
     else if (id === 'pig') { noise(0.18, 0.12, 200); tone(110, 0.2, 'sawtooth', 0.06, 0, 0.8); }
     else if (id === 'sheep' || id === 'goat' || id === 'alpaca') { for (let i = 0; i < 5; i++) tone(320 + (i % 2) * 30, 0.08, 'sawtooth', 0.05, i * 0.07); }
+    else if (id === 'dogbark') { tone(420, 0.09, 'sawtooth', 0.08, 0, 0.6); tone(400, 0.09, 'sawtooth', 0.08, 0.16, 0.6); }
+    else if (id === 'catmeow') { tone(700, 0.35, 'triangle', 0.07, 0, 1.4); }
     else if (id === 'bee') { tone(220, 0.5, 'sawtooth', 0.03, 0, 1.05); }
     else tone(600, 0.1, 'triangle', 0.06);
   },

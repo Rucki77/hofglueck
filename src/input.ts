@@ -1,4 +1,4 @@
-import { cam, screenToTile, clampCam, ghost, hover, previewSprite } from './render';
+import { cam, screenToTile, clampCam, ghost, hover, previewSprite, hitActor } from './render';
 import * as G from './game';
 import { S, Entity, entAt, fmtTime } from './game';
 import { ui, setMode, updateModeChip, openBuilding, openPen, openObstacle, openLand, openInfo, toast, confirmPlace, confirmMove, sheetOpen } from './ui';
@@ -144,6 +144,14 @@ function tap(px: number, py: number) {
   // „Zu verkaufen“-Schild
   if (G.nextExpansion() && Math.abs(t.x - (b.x1 + 1)) <= 1 && Math.abs(t.y - (b.y1 + 1)) <= 1 && !G.isOwned(t.x, t.y)) { audio.click(); openLand(); return; }
 
+  if (ui.mode === 'hand') {
+    const a = hitActor(px, py);
+    if (a) {
+      if (a.kind === 'pet') { G.petPet(a.id, { x: a.fx, y: a.fy }); return; }
+      const tips = ['Tipp: Wische über reife Felder, um viele auf einmal zu ernten! 🌾', 'Tipp: Aufträge bringen die meisten Münzen. 📋', 'Tipp: Deko macht den Hof schöner – und bringt mehr Münzen! 🌸', 'Tipp: Bei Regen wachsen Pflanzen schneller. 🌧️', 'Tipp: Im Werkzeugkasten kannst du alles auf einmal ernten. 🧰', 'Tipp: Hast du heute schon am Glücksrad gedreht? 🎡', 'Hallo! Schön, dass du da bist! 👋'];
+      audio.click(); toast(`👩‍🌾 ${tips[Math.floor(Math.random() * tips.length)]}`, 'info'); G.emit({ t: 'hearts', x: a.fx, y: a.fy }); return;
+    }
+  }
   if (ui.mode === 'place' && ui.place) {
     const info = G.placeInfo(ui.place);
     const gx = t.x - Math.floor((info.w - 1) / 2), gy = t.y - Math.floor((info.h - 1) / 2);

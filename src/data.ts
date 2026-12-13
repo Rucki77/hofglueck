@@ -406,3 +406,11 @@ export const MAX_BUILDING_LEVEL = 5;
 export const sellPrice = (id: string) => Math.max(1, Math.round(ITEMS.get(id)!.value * 0.8));
 
 export const FARMHOUSE = { id: 'farmhouse', name: 'Bauernhaus', w: 3, h: 3 };
+
+// ── Haustiere ───────────────────────────────────────────────
+export const PETS = [
+  { id: 'dog', name: 'Hofhund Bello', icon: '🐕', level: 5, hours: 0.15, perk: 'buddelt ab und zu Münzen aus' },
+  { id: 'cat', name: 'Katze Minka', icon: '🐈', level: 8, hours: 0.15, perk: 'bringt manchmal Sammelstücke' },
+  { id: 'goose', name: 'Gans Gustav', icon: '🪿', level: 14, hours: 0.15, perk: 'legt ab und zu goldene Eier (💎)' },
+];
+export const petCost = (p: typeof PETS[number]) => price(p.level, p.hours);

@@ -1,6 +1,6 @@
 import {
   CROPS, TREES, ANIMALS, BUILDINGS, DECOS, EXPANSIONS, XP_TABLE, ITEMS, MAX_ANIMALS, MAX_BUILDING_LEVEL,
-  cropById, treeById, animalById, buildingById, decoById, recipeById,
+  cropById, treeById, animalById, buildingById, decoById, recipeById, PETS, petCost,
   buildingCost, buildingUpgradeCost, penCost, animalCost, treeCost, decoCost, sellPrice,
 } from './data';
 import * as G from './game';
@@ -35,6 +35,7 @@ export function buildUI() {
     <div class="pill beauty" id="beauty" title="Hofschönheit">🌸 <b>0</b></div>
     <div class="spacer"></div>
     <div class="pill tod" id="tod">☀️</div>
+    <button class="round" id="btnWheel" aria-label="Glücksrad">🎡<em class="dot hidden" id="wheelDot"></em></button>
     <button class="round" id="btnSettings" aria-label="Einstellungen">⚙️</button>
   </div>
   <div class="quests" id="quests"></div>
@@ -55,6 +56,7 @@ export function buildUI() {
   `;
   root().querySelectorAll<HTMLButtonElement>('.toolbar .tb').forEach(b => b.onclick = () => { audio.click(); toolbar(b.dataset.act!); });
   document.getElementById('btnSettings')!.onclick = () => { audio.click(); openSettings(); };
+  document.getElementById('btnWheel')!.onclick = () => { audio.click(); openWheel(); };
   document.getElementById('backdrop')!.onclick = closeSheet;
   document.getElementById('beauty')!.onclick = () => toast(`Hofschönheit ${G.beauty()} → +${Math.round(G.beautyBonus() * 100)}% Münzen bei Verkauf & Aufträgen. Deko erhöht die Schönheit!`, 'info');
   document.getElementById('lvl')!.onclick = () => toast(`Level ${S.level}: ${fmt(S.xp)} / ${fmt(XP_TABLE[S.level])} XP`, 'info');
@@ -149,6 +151,7 @@ export function refreshHUD(withSheet = true) {
   const bo = document.getElementById('bOrders')!; bo.textContent = String(dl); bo.classList.toggle('hidden', !dl);
   const cl = G.claimableCount();
   const bg = document.getElementById('bGoals')!; bg.textContent = String(cl); bg.classList.toggle('hidden', !cl);
+  document.getElementById('wheelDot')!.classList.toggle('hidden', !G.wheelFree());
   renderQuests();
   const mp = document.getElementById('mcPlots'); if (mp) mp.textContent = `Felder ${G.plotCount()}/${G.maxPlots()}`;
   if (withSheet && sheetRender) sheetRender();
@@ -239,7 +242,7 @@ function openSeeds() {
 let lastShopTab = 'buildings';
 function openShop(tab = 'buildings') {
   lastShopTab = tab;
-  const tabs: [string, string][] = [['buildings', '🏭 Gebäude'], ['animals', '🐄 Tiere'], ['trees', '🌳 Bäume'], ['deco', '🌸 Deko'], ['paths', '🪨 Wege'], ['land', '🗺️ Land']];
+  const tabs: [string, string][] = [['buildings', '🏭 Gebäude'], ['animals', '🐄 Tiere'], ['trees', '🌳 Bäume'], ['deco', '🌸 Deko'], ['paths', '🪨 Wege'], ['pets', '🐕 Haustiere'], ['land', '🗺️ Land']];
   openSheet(el => {
     const owned = (k: string, d: string) => S.ents.filter(e => e.kind === k && e.def === d).length;
     let body = '';
@@ -254,6 +257,10 @@ function openShop(tab = 'buildings') {
     if (tab === 'trees') body = TREES.map(t => card(`t:${t.id}`, t.icon, t.name, t.level > S.level ? t.level : 0, `<div class="meta">${t.yield}× ${t.icon} alle ${fmtTime(t.cycle)}</div>`, fmt(treeCost(t)) + ' 🪙')).join('');
     if (tab === 'deco') body = DECOS.filter(d => !d.path).map(d => card(`d:${d.id}`, decoIcon(d.kind), d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty}${d.w > 1 ? ' · 2×2' : ''}</div>`, d.gems ? d.gems + ' 💎' : fmt(decoCost(d)) + ' 🪙')).join('');
     if (tab === 'paths') body = DECOS.filter(d => d.path).map(d => card(`d:${d.id}`, '🟫', d.name, d.level > S.level ? d.level : 0, `<div class="meta">🌸 +${d.beauty} · wische zum Legen</div>`, fmt(decoCost(d)) + ' 🪙')).join('');
+    if (tab === 'pets') body = PETS.map(p => {
+      const own = G.hasPet(p.id), lock = p.level > S.level;
+      return `<button class="card${lock ? ' locked' : ''}" data-pet="${p.id}"><div class="cic">${p.icon}</div><div class="cn">${p.name}</div>${lock ? `<div class="lock">🔒 Level ${p.level}</div>` : `<div class="meta">${p.perk}</div>${own ? '<div class="meta"><b>Wohnt schon bei dir ❤️</b></div>' : `<div class="price">${fmt(petCost(p))} 🪙</div>`}`}</button>`;
+    }).join('');
     if (tab === 'land') {
       const nx = G.nextExpansion();
       body = `<div class="landbox">
@@ -267,6 +274,7 @@ function openShop(tab = 'buildings') {
     el.innerHTML = head('🛒 Bauen & Kaufen') + `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab${k === tab ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>` + (tab === 'land' ? body : `<div class="grid">${body}</div>`);
     wire(el);
     el.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.onclick = () => { audio.click(); openShop(b.dataset.tab!); });
+    el.querySelectorAll<HTMLElement>('[data-pet]').forEach(b => b.onclick = () => { const id = b.dataset.pet!; if (G.hasPet(id)) { toast('Streichle dein Haustier auf dem Hof – alle 15 Minuten gibt es eine Überraschung!', 'info'); return; } if (G.buyPet(id)) closeSheet(); });
     const bl = el.querySelector('#buyLand') as HTMLElement | null;
     if (bl) bl.onclick = () => { if (G.expand()) openShop('land'); };
     el.querySelectorAll<HTMLElement>('[data-k]').forEach(b => b.onclick = () => {
@@ -340,7 +348,12 @@ function openGoals() {
     } else {
       body = G.ACHIEVEMENTS.map(a => { const s = G.achState(a); const nx = s.next; return `<div class="goal${s.ready ? ' done' : ''}"><span class="gi">${a.icon}</span><div class="gt"><b>${a.name}</b> <span class="stars">${'★'.repeat(s.claimed)}${'☆'.repeat(a.tiers.length - s.claimed)}</span>${nx !== undefined ? `<div class="qbar"><i style="width:${Math.min(1, s.val / nx) * 100}%"></i></div><small>${fmt(s.val)} / ${fmt(nx)} · 💎 ${G.ACH_GEMS[s.claimed]}</small>` : '<small>Gemeistert! 🏆</small>'}</div>${s.ready ? `<button class="btn go" data-a="${a.id}">Abholen</button>` : ''}</div>`; }).join('');
     }
-    el.innerHTML = head('⭐ Ziele & Erfolge') + `<div class="tabs"><button class="tab${goalsTab === 'q' ? ' on' : ''}" data-g="q">🎯 Ziele</button><button class="tab${goalsTab === 'a' ? ' on' : ''}" data-g="a">🏆 Erfolge</button><button class="tab" data-g="s">📊 Statistik</button></div>` + (goalsTab === 's' ? stats() : body);
+    if (goalsTab === 'c') body = `<p class="small">Sammelstücke findest du beim Ernten, Roden, Angeln, am Glücksrad und durch Minka. Volle Sammlungen kannst du gegen 💎 und XP eintauschen.</p>` + G.COLLECTIONS.map(c => {
+      const done = G.collComplete(c.id);
+      return `<div class="goal coll${done ? ' done' : ''}"><div class="gt"><b>${c.name}</b> <small>· ${S.collDone[c.id] || 0}× eingelöst · Belohnung ${c.reward} 💎</small><div class="collrow">${c.items.map(([i, n, ic]) => { const k = S.coll[c.id]?.[i] || 0; return `<div class="ci${k ? '' : ' miss'}" title="${n}"><span>${ic}</span>${k > 1 ? `<b>${k}</b>` : ''}<small>${n}</small></div>`; }).join('')}</div></div>${done ? `<button class="btn go" data-coll="${c.id}">Einlösen</button>` : ''}</div>`;
+    }).join('');
+    el.innerHTML = head('⭐ Ziele & Erfolge') + `<div class="tabs"><button class="tab${goalsTab === 'q' ? ' on' : ''}" data-g="q">🎯 Ziele</button><button class="tab${goalsTab === 'a' ? ' on' : ''}" data-g="a">🏆 Erfolge</button><button class="tab${goalsTab === 'c' ? ' on' : ''}" data-g="c">🧩 Sammlungen</button><button class="tab${goalsTab === 's' ? ' on' : ''}" data-g="s">📊 Statistik</button></div>` + (goalsTab === 's' ? stats() : body);
+    el.querySelectorAll<HTMLElement>('[data-coll]').forEach(b => b.onclick = () => G.turnInCollection(b.dataset.coll!));
     wire(el);
     el.querySelectorAll<HTMLElement>('[data-g]').forEach(b => b.onclick = () => { audio.click(); goalsTab = b.dataset.g!; if (goalsTab === 's') { goalsTab = 's'; } sheetRender!(); });
     el.querySelectorAll<HTMLElement>('[data-q]').forEach(b => b.onclick = () => { const q = G.QUESTS.find(x => x.id === b.dataset.q)!; G.claimQuest(q); });
@@ -551,4 +564,51 @@ function confetti() {
   const box = document.createElement('div'); box.className = 'confetti';
   for (let i = 0; i < 60; i++) { const s = document.createElement('i'); s.style.left = Math.random() * 100 + '%'; s.style.background = `hsl(${Math.random() * 360},90%,60%)`; s.style.animationDelay = Math.random() * 0.6 + 's'; s.style.animationDuration = 1.8 + Math.random() * 1.4 + 's'; s.style.transform = `rotate(${Math.random() * 360}deg)`; box.appendChild(s); }
   document.body.appendChild(box); setTimeout(() => box.remove(), 3800);
+}
+
+
+// ── Tagesbonus ────────────────────────────────────────────
+export function showDaily() {
+  if (!G.dailyPending()) return;
+  const m = document.getElementById('modal')!;
+  const next = G.dailyStreakNext();
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = i + 1, r = G.dailyReward(d);
+    const cls = d < next ? 'got' : d === next ? 'now' : '';
+    return `<div class="dday ${cls}"><small>Tag ${d}</small><span>${r.gems ? '💎' : r.items.length ? ITEMS.get(r.items[0][0])!.icon : '🪙'}</span><b>${r.gems ? r.gems + ' 💎' : r.items.length ? r.items[0][1] + '×' : fmt(r.coins)}</b>${r.gems || r.items.length ? `<i>+${fmt(r.coins)} 🪙</i>` : ''}</div>`;
+  }).join('');
+  m.innerHTML = `<div class="mbox daily"><div class="big">🎁</div><h2>Tagesbonus</h2><p>Komm jeden Tag vorbei – die Belohnung wächst!</p><div class="ddays">${days}</div><button class="btn go big" id="mOk">Abholen</button></div>`;
+  m.classList.remove('hidden');
+  (m.querySelector('#mOk') as HTMLElement).onclick = () => { G.claimDaily(); m.classList.add('hidden'); confetti(); toast(`Tag ${next} abgeholt! 🎁`, 'good'); };
+}
+
+// ── Glücksrad ─────────────────────────────────────────────
+let wheelRot = 0, spinning = false;
+function openWheel() {
+  const m = document.getElementById('modal')!;
+  const n = G.WHEEL.length, seg = 360 / n;
+  const colors = ['#ffd166', '#ef476f', '#06d6a0', '#118ab2', '#f78c6b', '#9b5de5', '#83c5be', '#ffb703'];
+  const grad = G.WHEEL.map((_, i) => `${colors[i % colors.length]} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
+  const labels = G.WHEEL.map((w, i) => `<div class="wl" style="transform:rotate(${i * seg + seg / 2}deg)"><span>${w.icon}</span><small>${w.label}</small></div>`).join('');
+  const render = () => {
+    const free = G.wheelFree();
+    m.innerHTML = `<div class="mbox wheelbox"><button class="close mclose" id="wX">✕</button><h2>🎡 Glücksrad</h2><p>${free ? 'Einmal am Tag gratis drehen!' : 'Morgen gibt es wieder einen Gratis-Dreh.'}</p>
+      <div class="wheelwrap"><div class="pointer">▼</div><div class="wheel" id="wheel" style="background:conic-gradient(${grad});transform:rotate(${wheelRot}deg)">${labels}<div class="hub">🌻</div></div></div>
+      <button class="btn ${free ? 'go' : 'gem'} big" id="wSpin">${free ? 'Gratis drehen!' : 'Drehen · 3 💎'}</button></div>`;
+    m.classList.remove('hidden');
+    (m.querySelector('#wX') as HTMLElement).onclick = () => { if (!spinning) m.classList.add('hidden'); };
+    (m.querySelector('#wSpin') as HTMLElement).onclick = () => {
+      if (spinning) return;
+      const idx = G.spinWheel(); if (idx < 0) return;
+      spinning = true; audio.click();
+      const target = 360 - (idx * seg + seg / 2) + (Math.random() - 0.5) * seg * 0.6;
+      wheelRot = wheelRot - (wheelRot % 360) + 360 * 5 + target;
+      const wh = m.querySelector('#wheel') as HTMLElement;
+      wh.style.transition = 'transform 4s cubic-bezier(.15,.85,.2,1)';
+      wh.style.transform = `rotate(${wheelRot}deg)`;
+      let ticks = 0; const tk = setInterval(() => { if (++ticks > 22) clearInterval(tk); else audio.click(); }, 150);
+      setTimeout(() => { spinning = false; G.applyWheel(idx); confetti(); render(); }, 4200);
+    };
+  };
+  render();
 }

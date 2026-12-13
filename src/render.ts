@@ -2,7 +2,7 @@ import { MAP, cropById, treeById, animalById, buildingById, decoById, ITEMS, EXP
 import { S, Entity, LAKE, isWater, landBounds, entAt, doneJobs, penReady, isRipe, now, PATHS, nextExpansion, inMap, weather, season } from './game';
 import {
   TW, TH, SS, Sprite, grassTile, soilTile, pathTile, cropSprite, treeSprite, obstacleSprite, buildingSprite, houseSprite,
-  penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso,
+  penSprite, animalSprite, decoSprite, emojiCanvas, forestTree, signSprite, iso, petSprite, farmerSprite,
 } from './sprites';
 
 export const cam = { x: 0, y: 0, z: 0.6 };
@@ -101,6 +101,47 @@ function updateAnimals(e: Entity, dt: number) {
     a.flip = (du - dv) < 0;
   }
   return list;
+}
+
+// ── Bäuerin & Haustiere ───────────────────────────────────
+interface Actor { kind: 'pet' | 'farmer'; id: string; fx: number; fy: number; tx: number; ty: number; wait: number; flip: boolean; step: number }
+const actors: Actor[] = [];
+function randOwned() { const b = landBounds(); for (let i = 0; i < 30; i++) { const x = b.x0 + Math.random() * (b.x1 - b.x0 + 1), y = b.y0 + Math.random() * (b.y1 - b.y0 + 1); if (!isWater(Math.floor(x), Math.floor(y))) { const e = entAt(Math.floor(x), Math.floor(y)); if (!e || e.kind === 'plot' || e.kind === 'deco') return { x, y }; } } return { x: b.x0 + 4.5, y: b.y0 + 4.5 }; }
+export function farmerGoTo(fx: number, fy: number) { const f = actors.find(a => a.kind === 'farmer'); if (f && Math.hypot(f.fx - fx, f.fy - fy) < 12) { f.tx = fx + 0.6; f.ty = fy + 0.6; f.wait = 0; } }
+function updateActors(dt: number) {
+  if (!actors.some(a => a.kind === 'farmer')) { const b = landBounds(); actors.push({ kind: 'farmer', id: 'farmer', fx: b.x0 + 4.5, fy: b.y0 + 4.8, tx: b.x0 + 4.5, ty: b.y0 + 4.8, wait: 2, flip: false, step: 0 }); }
+  for (const p of S.pets) if (!actors.some(a => a.kind === 'pet' && a.id === p.id)) { const r = randOwned(); actors.push({ kind: 'pet', id: p.id, fx: r.x, fy: r.y, tx: r.x, ty: r.y, wait: 1, flip: false, step: 0 }); }
+  const farmer = actors.find(a => a.kind === 'farmer')!;
+  for (const a of actors) {
+    if (a.wait > 0) { a.wait -= dt; continue; }
+    const dx = a.tx - a.fx, dy = a.ty - a.fy, d = Math.hypot(dx, dy);
+    const sp = a.kind === 'farmer' ? 1.1 : a.id === 'dog' ? 1.6 : a.id === 'cat' ? 1.0 : 0.6;
+    if (d < 0.05) {
+      a.wait = a.kind === 'farmer' ? 1.5 + Math.random() * 4 : 1 + Math.random() * 3;
+      if (a.id === 'dog' && Math.random() < 0.6) { a.tx = farmer.fx + (Math.random() - 0.5) * 1.6; a.ty = farmer.fy + (Math.random() - 0.5) * 1.6; }
+      else { const r = randOwned(); a.tx = r.x; a.ty = r.y; }
+      continue;
+    }
+    const st = Math.min(d, sp * dt);
+    a.fx += dx / d * st; a.fy += dy / d * st; a.step += dt * (a.kind === 'farmer' ? 6 : 9);
+    a.flip = (dx - dy) < 0;
+  }
+}
+function drawActor(a: Actor) {
+  const w = toWorld(a.fx, a.fy);
+  const s = worldToScreen(w.x, w.y);
+  const moving = a.wait <= 0;
+  const frame = a.kind === 'farmer' ? (moving ? 1 + (Math.floor(a.step) % 2) : 0) : (moving ? Math.floor(a.step) % 2 : 0);
+  const sp = a.kind === 'farmer' ? farmerSprite(frame) : petSprite(a.id, frame);
+  const k = cam.z / SS * 1.15;
+  ctx.save(); ctx.translate(s.x, s.y - (moving ? Math.abs(Math.sin(a.step * 1.5)) * 2 * cam.z : 0)); if (a.flip) ctx.scale(-1, 1);
+  ctx.drawImage(sp.c, -sp.ax * k, -sp.ay * k, sp.c.width * k, sp.c.height * k);
+  ctx.restore();
+}
+export function hitActor(sx: number, sy: number) {
+  let best: Actor | null = null, bd = 34;
+  for (const a of actors) { const s = tileToScreen(a.fx, a.fy); const d = Math.hypot(s.x - sx, s.y - 25 * cam.z - sy); if (d < bd) { bd = d; best = a; } }
+  return best ? { kind: best.kind, id: best.id, fx: best.fx, fy: best.fy } : null;
 }
 
 // ── Schmetterlinge & Wolken ───────────────────────────────
@@ -250,6 +291,9 @@ export function frame() {
   for (const f of forest) if (visible(f.fx, f.fy, 3) && screenOk(f.fx, f.fy)) items.push({ d: f.fx + f.fy, f: () => { const w = toWorld(f.fx, f.fy); draw(forestTree(f.k), w.x, w.y); } });
   const nx = nextExpansion();
   if (nx) { const b = landBounds(); const sx = b.x1 + 1.5, sy = b.y1 + 1.5; if (visible(sx, sy)) items.push({ d: sx + sy, f: () => { const w = toWorld(sx, sy); draw(signSprite(), w.x, w.y); } }); }
+  // Bäuerin & Haustiere
+  updateActors(dt);
+  for (const a of actors) if (visible(a.fx, a.fy)) items.push({ d: a.fx + a.fy + 0.3, f: () => drawActor(a) });
   // Schmetterlinge
   const b = landBounds();
   for (const bf of butterflies) {

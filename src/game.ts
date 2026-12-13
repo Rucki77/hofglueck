@@ -2,7 +2,7 @@ import {
   CROPS, TREES, ANIMALS, BUILDINGS, DECOS, EXPANSIONS, MAP, XP_TABLE, MAX_LEVEL, ITEMS,
   cropById, treeById, animalById, buildingById, decoById, recipeById,
   buildingCost, buildingUpgradeCost, penCost, animalCost, treeCost, decoCost, expansionCost,
-  price, sellPrice, MAX_ANIMALS, MAX_BUILDING_LEVEL, FARMHOUSE, plotsAt,
+  price, sellPrice, MAX_ANIMALS, MAX_BUILDING_LEVEL, FARMHOUSE, plotsAt, PETS, petCost,
 } from './data';
 
 // ── Typen ───────────────────────────────────────────────────
@@ -32,6 +32,16 @@ export interface State {
   ach: Record<string, number>;
   settings: { sound: boolean; daynight: boolean; music: boolean };
   seed: string; created: number; play: number; tutorial: number;
+  daily: { last: string; streak: number };
+  wheel: { last: string };
+  pets: { id: string; last: number }[];
+  farmName: string;
+  coll: Record<string, Record<string, number>>;
+  collDone: Record<string, number>;
+  cart: { req: { id: string; n: number; done: boolean }[]; back: number } | null;
+  fish: { last: number };
+  cloud: { id: string; key: string; last: number } | null;
+  pwaHint: boolean;
 }
 
 // ── Events ──────────────────────────────────────────────────
@@ -109,8 +119,10 @@ export function newGame(): State {
     ground: new Array(MAP * MAP).fill(0), ents: [], nextId: 1, inv: { wheat: 4 },
     orders: [], refill: [], stats: {}, questsDone: [], questBase: {}, ach: {},
     settings: { sound: true, daynight: true, music: false }, seed: 'wheat', created: t, play: 0, tutorial: 0,
+    ...extraDefaults(),
   };
   S = st;
+  S.daily = { last: today(), streak: 1 };
   const b = landBounds(0);
   addEnt({ kind: 'house', def: FARMHOUSE.id, x: b.x0 + 1, y: b.y0 + 1, w: 3, h: 3 });
   // Startfelder mit fast reifem Weizen
@@ -167,6 +179,13 @@ function newGameShape(): State {
     v: 1, coins: 0, gems: 0, xp: 0, level: 1, land: 0, ground: new Array(MAP * MAP).fill(0), ents: [], nextId: 1,
     inv: {}, orders: [], refill: [], stats: {}, questsDone: [], questBase: {}, ach: {},
     settings: { sound: true, daynight: true, music: false }, seed: 'wheat', created: now(), play: 0, tutorial: 0,
+    ...extraDefaults(),
+  };
+}
+function extraDefaults() {
+  return {
+    daily: { last: '', streak: 0 }, wheel: { last: '' }, pets: [] as { id: string; last: number }[], farmName: 'Mein Hof',
+    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false,
   };
 }
 export async function exportSave(): Promise<string> {
@@ -357,6 +376,8 @@ export function harvest(e: Entity): boolean {
   emit({ t: 'burst', x: at.x, y: at.y, color: c.prod, n: 8 });
   addXp(c.xp, { x: at.x + 0.3, y: at.y + 0.1 });
   if (Math.random() < 0.006) { S.gems++; emit({ t: 'float', x: at.x, y: at.y - 0.8, text: '+1 💎', color: '#b388ff' }); }
+  const found = Math.random() < 0.012 ? findCollectible(true) : null;
+  if (found) { emit({ t: 'float', x: at.x, y: at.y - 1, text: `🧩 ${found.icon}`, color: '#ffd166' }); toast(`Sammelstück gefunden: ${found.icon} ${found.name}`, 'good'); }
   sound('pop'); changed(); return true;
 }
 
@@ -496,6 +517,7 @@ export function clearObstacle(e: Entity): boolean {
   emit({ t: 'burst', x: at.x, y: at.y, color: e.def === 'rock' ? '#9e9e9e' : '#7a5a3a', n: 16 });
   addXp(Math.max(2, Math.round(XP_TABLE[lv] * 0.012)), at);
   if (Math.random() < 0.15) { S.gems++; emit({ t: 'float', x: at.x, y: at.y - 0.9, text: '+1 💎', color: '#b388ff' }); }
+  if (Math.random() < 0.2) { const f = findCollectible(true); if (f) toast(`Sammelstück gefunden: ${f.icon} ${f.name}`, 'good'); }
   stat('clear'); sound('chop'); changed(); return true;
 }
 export function nextExpansion() {
@@ -682,6 +704,113 @@ export function claimAch(a: typeof ACHIEVEMENTS[number]) {
   sound('quest'); changed(); return true;
 }
 export const claimableCount = () => activeQuests().filter(q => questProgress(q) >= q.n).length + ACHIEVEMENTS.filter(a => achState(a).ready).length;
+
+// ── Tagesbonus & Glücksrad ─────────────────────────────────
+export const today = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return today(d); };
+export function dailyPending() { return S.daily.last !== today(); }
+export function dailyStreakNext() { return S.daily.last === yesterday() ? (S.daily.streak % 7) + 1 : 1; }
+export function dailyReward(day: number) {
+  const coins = price(S.level, 0.025 * day);
+  const gems = day === 3 ? 2 : day === 5 ? 3 : day === 7 ? 8 : 0;
+  const items: [string, number][] = day === 2 ? [[bestCropFor(), 10]] : day === 4 ? [[bestCropFor(), 20]] : day === 6 ? [[bestCropFor(), 30]] : [];
+  return { coins, gems, items };
+}
+function bestCropFor() { let b = CROPS[0]; for (const c of CROPS) if (c.level <= S.level) b = c; return b.id; }
+export function claimDaily() {
+  if (!dailyPending()) return;
+  const day = dailyStreakNext();
+  const r = dailyReward(day);
+  S.daily = { last: today(), streak: day };
+  S.coins += r.coins; S.gems += r.gems;
+  for (const [id, n] of r.items) addItem(id, n);
+  stat('daily');
+  sound('quest'); changed();
+}
+export const WHEEL = [
+  { label: 'Münzen', icon: '🪙', w: 26, kind: 'coins', v: 0.03 },
+  { label: 'XP', icon: '⭐', w: 18, kind: 'xp', v: 0.08 },
+  { label: '1 💎', icon: '💎', w: 14, kind: 'gems', v: 1 },
+  { label: 'Ernte', icon: '🧺', w: 16, kind: 'crop', v: 15 },
+  { label: 'Viele Münzen', icon: '💰', w: 10, kind: 'coins', v: 0.1 },
+  { label: '3 💎', icon: '💎', w: 8, kind: 'gems', v: 3 },
+  { label: 'Sammelstück', icon: '🧩', w: 6, kind: 'coll', v: 1 },
+  { label: 'Jackpot 15 💎', icon: '🎰', w: 2, kind: 'gems', v: 15 },
+];
+export const wheelFree = () => S.wheel.last !== today();
+export function spinWheel(): number {
+  const free = wheelFree();
+  if (!free && !spend(0, 3)) return -1;
+  if (free) S.wheel.last = today();
+  const tot = WHEEL.reduce((a, b) => a + b.w, 0);
+  let r = Math.random() * tot, idx = 0;
+  for (let i = 0; i < WHEEL.length; i++) { r -= WHEEL[i].w; if (r <= 0) { idx = i; break; } }
+  changed();
+  return idx;
+}
+export function applyWheel(idx: number) {
+  const w = WHEEL[idx];
+  if (w.kind === 'coins') { const c = price(S.level, w.v); S.coins += c; toast(`Glücksrad: +${fmt(c)} 🪙`, 'good'); }
+  else if (w.kind === 'xp') { const x = Math.max(5, Math.round(XP_TABLE[S.level] * w.v)); addXp(x); toast(`Glücksrad: +${fmt(x)} ⭐`, 'good'); }
+  else if (w.kind === 'gems') { S.gems += w.v; toast(`Glücksrad: +${w.v} 💎`, 'good'); }
+  else if (w.kind === 'crop') { const id = bestCropFor(); addItem(id, w.v); toast(`Glücksrad: +${w.v} ${ITEMS.get(id)!.icon}`, 'good'); }
+  else if (w.kind === 'coll') { const c = findCollectible(true); if (c) toast(`Glücksrad: Sammelstück ${c.icon} ${c.name}!`, 'good'); }
+  sound('coin'); changed();
+}
+
+// ── Haustiere ──────────────────────────────────────────────
+export const hasPet = (id: string) => S.pets.some(p => p.id === id);
+export function buyPet(id: string): boolean {
+  const p = PETS.find(x => x.id === id)!;
+  if (hasPet(id) || p.level > S.level) return false;
+  if (!spend(petCost(p))) return false;
+  S.pets.push({ id, last: 0 });
+  toast(`${p.icon} ${p.name} wohnt jetzt auf deinem Hof!`, 'good'); sound('build'); changed(); return true;
+}
+export function petPet(id: string, at: { x: number; y: number }) {
+  const pet = S.pets.find(p => p.id === id); if (!pet) return;
+  emit({ t: 'hearts', x: at.x, y: at.y });
+  emit({ t: 'animal', id: id === 'dog' ? 'dogbark' : id === 'cat' ? 'catmeow' : 'duck' });
+  const t = now();
+  if (t - pet.last < 15 * 60000) return;
+  pet.last = t;
+  if (id === 'dog') { const c = price(S.level, 0.02); earn(c, at); toast(`Bello hat ${fmt(c)} 🪙 ausgebuddelt!`, 'good'); }
+  else if (id === 'cat') { const c = findCollectible(true); if (c) toast(`Minka bringt dir ${c.icon} ${c.name}!`, 'good'); }
+  else { S.gems += 1; emit({ t: 'float', x: at.x, y: at.y - 0.5, text: '+1 💎', color: '#b388ff' }); toast('Gustav hat ein goldenes Ei gelegt! +1 💎', 'good'); }
+  changed();
+}
+
+// ── Sammlungen ─────────────────────────────────────────────
+export const COLLECTIONS = [
+  { id: 'field', name: 'Feldfunde', reward: 6, items: [['horseshoe', 'Hufeisen', '🧲'], ['coin', 'Alte Münze', '🪙'], ['arrow', 'Pfeilspitze', '🔺'], ['ring', 'Goldring', '💍'], ['key', 'Alter Schlüssel', '🗝️']] },
+  { id: 'nature', name: 'Naturschätze', reward: 8, items: [['clover', 'Glücksklee', '🍀'], ['feather', 'Fasanenfeder', '🪶'], ['shell', 'Schneckenhaus', '🐚'], ['mushroom', 'Fliegenpilz', '🍄'], ['acorn', 'Goldene Eichel', '🌰']] },
+  { id: 'pfalz', name: 'Pfälzer Erbstücke', reward: 10, items: [['dubbe', 'Dubbeglas', '🥛'], ['cork', 'Weinkorken', '🍾'], ['grape', 'Goldtraube', '🍇'], ['map', 'Wanderkarte', '🗺️'], ['castle', 'Burg-Postkarte', '🏰']] },
+  { id: 'lake', name: 'Seefunde', reward: 10, items: [['bottle', 'Flaschenpost', '🍶'], ['pearl', 'Perle', '🫧'], ['boot', 'Alter Stiefel', '👢'], ['anchor', 'Mini-Anker', '⚓'], ['crab', 'Flusskrebs', '🦞']] },
+  { id: 'sky', name: 'Himmelsfunde', reward: 12, items: [['star', 'Sternschnuppe', '🌠'], ['rainbow', 'Regenbogenstein', '🌈'], ['moon', 'Mondstein', '🌙'], ['kite', 'Drachen', '🪁'], ['cloud', 'Wolkenwatte', '☁️']] },
+] as { id: string; name: string; reward: number; items: [string, string, string][] }[];
+export function findCollectible(force = false, set?: string) {
+  if (!force && Math.random() > 0.025) return null;
+  const sets = set ? COLLECTIONS.filter(c => c.id === set) : COLLECTIONS.filter(c => c.id !== 'lake');
+  const c = sets[Math.floor(Math.random() * sets.length)];
+  const it = c.items[Math.floor(Math.random() * c.items.length)];
+  S.coll[c.id] = S.coll[c.id] || {};
+  S.coll[c.id][it[0]] = (S.coll[c.id][it[0]] || 0) + 1;
+  stat('collect');
+  changed();
+  return { set: c.id, id: it[0], name: it[1], icon: it[2] };
+}
+export const collComplete = (id: string) => { const c = COLLECTIONS.find(x => x.id === id)!; return c.items.every(([i]) => (S.coll[id]?.[i] || 0) > 0); };
+export function turnInCollection(id: string): boolean {
+  if (!collComplete(id)) return false;
+  const c = COLLECTIONS.find(x => x.id === id)!;
+  for (const [i] of c.items) S.coll[id][i]--;
+  S.collDone[id] = (S.collDone[id] || 0) + 1;
+  S.gems += c.reward;
+  const xp = Math.round(XP_TABLE[S.level] * 0.15);
+  addXp(xp);
+  toast(`Sammlung „${c.name}“ eingelöst! +${c.reward} 💎 +${fmt(xp)} ⭐`, 'good');
+  sound('levelup'); changed(); return true;
+}
 
 // ── Jahreszeit & Wetter ────────────────────────────────────
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';

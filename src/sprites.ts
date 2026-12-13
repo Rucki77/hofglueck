@@ -1109,3 +1109,57 @@ export function signSprite(): Sprite {
     g.fillStyle = '#7a3b2e'; g.font = 'bold 10px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ZU', 0, -63); g.fillText('VERKAUFEN', 0, -52);
   }, 1.0);
 }
+
+// ── Haustiere & Bäuerin ────────────────────────────────────
+export function petSprite(id: string, frame: number): Sprite {
+  return sprite(`pet:${id}:${frame}`, 70, 70, 35, 54, g => {
+    shadow(g, 13, 5, 0.25);
+    const leg = frame ? 2 : -2;
+    if (id === 'dog') {
+      g.strokeStyle = '#7a4a26'; g.lineWidth = 3;
+      for (const [x, i] of [[-7, 0], [-3, 1], [5, 0], [9, 1]] as [number, number][]) { g.beginPath(); g.moveTo(x, -9); g.lineTo(x + (i ? leg : -leg), 0); g.stroke(); }
+      ell(g, 1, -13, 12, 7, '#b5773e'); ell(g, 2, -11, 7, 4, '#e9c79a');
+      g.strokeStyle = '#b5773e'; g.lineWidth = 3; g.beginPath(); g.moveTo(-11, -15); g.quadraticCurveTo(-16, -22 + leg, -14, -26 + leg); g.stroke();
+      ball(g, 13, -20, 6.5, '#b5773e', 0.3); ell(g, 18, -18, 4, 3, '#e9c79a'); ell(g, 20.5, -19, 1.6, 1.3, '#222');
+      ell(g, 10, -24, 2.6, 5, '#7a4a26', 0.4); ell(g, 14.5, -21.5, 1, 1, '#222');
+      g.strokeStyle = '#d32f2f'; g.lineWidth = 2; g.beginPath(); g.moveTo(8, -16); g.lineTo(12, -14); g.stroke();
+    } else if (id === 'cat') {
+      g.strokeStyle = '#d9822b'; g.lineWidth = 2.6;
+      for (const [x, i] of [[-6, 0], [-2, 1], [4, 0], [8, 1]] as [number, number][]) { g.beginPath(); g.moveTo(x, -8); g.lineTo(x + (i ? leg : -leg) * 0.7, 0); g.stroke(); }
+      ell(g, 1, -11, 10, 5.5, '#f0a04b');
+      g.strokeStyle = '#c66f1e'; g.lineWidth = 1.2; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(-5 + i * 3.5, -16); g.lineTo(-4 + i * 3.5, -12); g.stroke(); }
+      g.strokeStyle = '#f0a04b'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-9, -12); g.quadraticCurveTo(-16, -16, -13, -26 + leg * 0.5); g.stroke();
+      ball(g, 11, -16, 5.5, '#f0a04b', 0.3);
+      poly(g, [[7, -19], [8, -25], [11, -20]], '#f0a04b'); poly(g, [[12, -20], [15, -25], [15.5, -18]], '#f0a04b');
+      ell(g, 10, -17, 0.9, 1.3, '#2e7d32'); ell(g, 13.5, -17, 0.9, 1.3, '#2e7d32'); ell(g, 12, -14.5, 1, 0.7, '#f48fb1');
+    } else {
+      g.strokeStyle = '#f9a825'; g.lineWidth = 2; g.beginPath(); g.moveTo(-2, -6); g.lineTo(-2 - leg, 0); g.moveTo(3, -6); g.lineTo(3 + leg, 0); g.stroke();
+      ball(g, 0, -12, 9, '#fafafa', 0.15); poly(g, [[-8, -14], [-15, -19], [-10, -9]], '#eeeeee');
+      g.strokeStyle = '#fafafa'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(6, -16); g.quadraticCurveTo(10, -24, 8, -30); g.stroke();
+      ball(g, 9, -31, 4, '#fafafa', 0.15); poly(g, [[12, -32], [17, -30.5], [12, -29]], '#ff9800'); ell(g, 10, -32, 0.9, 0.9, '#111');
+    }
+  }, 0.8);
+}
+export function farmerSprite(frame: number): Sprite {
+  return sprite(`farmer:${frame}`, 60, 90, 30, 78, g => {
+    shadow(g, 11, 4.5, 0.28);
+    const sw = frame === 0 ? 0 : frame === 1 ? 3 : -3;
+    g.strokeStyle = '#5d4037'; g.lineWidth = 3.4;
+    g.beginPath(); g.moveTo(-3, -20); g.lineTo(-3 + sw, 0); g.moveTo(3, -20); g.lineTo(3 - sw, 0); g.stroke();
+    ell(g, -3 + sw, -1, 3, 1.6, '#4e342e'); ell(g, 3 - sw, -1, 3, 1.6, '#4e342e');
+    // Kleid & Schürze
+    poly(g, [[-9, -18], [9, -18], [6, -42], [-6, -42]], '#c0392b');
+    poly(g, [[-6, -19], [6, -19], [4.5, -36], [-4.5, -36]], '#f5f0e6');
+    for (let i = 0; i < 4; i++) ell(g, -5 + i * 3.4, -22, 0.9, 0.9, '#c0392b');
+    // Arme & Korb
+    g.strokeStyle = '#f1c9a5'; g.lineWidth = 3; g.beginPath(); g.moveTo(-6, -40); g.lineTo(-10, -28 - sw); g.moveTo(6, -40); g.lineTo(11, -30); g.stroke();
+    ell(g, 12, -27, 6.5, 4, '#b8864b'); g.strokeStyle = '#8d6235'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(12, -30, 5.5, 6, 0, Math.PI, 0); g.stroke();
+    ball(g, 10, -30, 2.2, '#e53935', 0.5); ball(g, 14, -30, 2.2, '#fdd835', 0.5);
+    // Kopf, Zöpfe, Strohhut
+    ball(g, 0, -48, 6.5, '#f1c9a5', 0.25);
+    g.strokeStyle = '#a0522d'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-5, -46); g.quadraticCurveTo(-8, -40, -6, -36); g.moveTo(5, -46); g.quadraticCurveTo(8, -40, 6, -36); g.stroke();
+    ell(g, -2.2, -48, 0.9, 1.1, '#3e2723'); ell(g, 2.2, -48, 0.9, 1.1, '#3e2723'); ell(g, -3.8, -45.5, 1.6, 1, 'rgba(240,120,120,0.5)'); ell(g, 3.8, -45.5, 1.6, 1, 'rgba(240,120,120,0.5)');
+    g.strokeStyle = '#6d4c41'; g.lineWidth = 0.9; g.beginPath(); g.arc(0, -46, 2.2, 0.3, 2.8); g.stroke();
+    ell(g, 0, -53, 12, 3.4, '#e8c56b'); ell(g, 0, -56, 6.5, 4, '#f0d27f'); g.fillStyle = '#c0392b'; g.fillRect(-6.3, -55.5, 12.6, 1.8);
+  }, 0.8);
+}
