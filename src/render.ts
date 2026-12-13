@@ -107,6 +107,7 @@ function updateAnimals(e: Entity, dt: number) {
 interface Actor { kind: 'pet' | 'farmer'; id: string; fx: number; fy: number; tx: number; ty: number; wait: number; flip: boolean; step: number }
 const actors: Actor[] = [];
 function randOwned() { const b = landBounds(); for (let i = 0; i < 30; i++) { const x = b.x0 + Math.random() * (b.x1 - b.x0 + 1), y = b.y0 + Math.random() * (b.y1 - b.y0 + 1); if (!isWater(Math.floor(x), Math.floor(y))) { const e = entAt(Math.floor(x), Math.floor(y)); if (!e || e.kind === 'plot' || e.kind === 'deco') return { x, y }; } } return { x: b.x0 + 4.5, y: b.y0 + 4.5 }; }
+export function resetActors() { actors.length = 0; anis.clear(); }
 export function farmerGoTo(fx: number, fy: number) { const f = actors.find(a => a.kind === 'farmer'); if (f && Math.hypot(f.fx - fx, f.fy - fy) < 12) { f.tx = fx + 0.6; f.ty = fy + 0.6; f.wait = 0; } }
 function updateActors(dt: number) {
   if (!actors.some(a => a.kind === 'farmer')) { const b = landBounds(); actors.push({ kind: 'farmer', id: 'farmer', fx: b.x0 + 4.5, fy: b.y0 + 4.8, tx: b.x0 + 4.5, ty: b.y0 + 4.8, wait: 2, flip: false, step: 0 }); }

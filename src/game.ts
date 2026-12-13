@@ -44,6 +44,7 @@ export interface State {
   cloud: { id: string; key: string; last: number } | null;
   pwaHint: boolean;
   ev: Record<string, { n: number; claimed: number }>;
+  friends: { id: string; name: string }[];
 }
 
 // ── Events ──────────────────────────────────────────────────
@@ -159,8 +160,37 @@ export function newGame(): State {
 
 // ── Speichern / Laden ───────────────────────────────────────
 const KEY = 'hofglueck-save-v1';
+export let visiting: { id: string; name: string; level: number } | null = null;
+let homeState: State | null = null;
 export function save() {
+  if (visiting) return;
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* voll / privat */ }
+}
+export function loadState(data: any, cloud?: State['cloud']): boolean {
+  const ok = applySave(data);
+  if (ok && cloud) S.cloud = cloud;
+  if (ok) { save(); changed(); }
+  return ok;
+}
+export function startVisit(v: { id: string; name: string; level: number; state: any }) {
+  if (visiting) endVisit();
+  homeState = S;
+  const base = newGameShape();
+  S = { ...base, ...v.state, settings: homeState.settings, inv: {}, orders: [], refill: [], cloud: null } as State;
+  S.daily = { last: today(), streak: 1 };
+  visiting = { id: v.id, name: v.name, level: v.level };
+  rebuild(); changed();
+}
+export function endVisit() {
+  if (!homeState) return;
+  S = homeState; homeState = null; visiting = null;
+  rebuild(); changed();
+}
+export function addFriend(id: string, name: string) {
+  const home = homeState || S;
+  const f = home.friends.find(x => x.id === id);
+  if (f) f.name = name; else home.friends.unshift({ id, name });
+  home.friends = home.friends.slice(0, 20);
 }
 export function load(): boolean {
   try {
@@ -187,7 +217,7 @@ function newGameShape(): State {
 function extraDefaults() {
   return {
     daily: { last: '', streak: 0 }, wheel: { last: '' }, pets: [] as { id: string; last: number }[], farmName: 'Mein Hof',
-    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false, ev: {} as Record<string, { n: number; claimed: number }>,
+    coll: {} as Record<string, Record<string, number>>, collDone: {} as Record<string, number>, cart: null, fish: { last: 0 }, cloud: null, pwaHint: false, ev: {} as Record<string, { n: number; claimed: number }>, friends: [] as { id: string; name: string }[],
   };
 }
 export async function exportSave(): Promise<string> {
@@ -931,6 +961,7 @@ function updateWeather(t: number) {
 // ── Tick ───────────────────────────────────────────────────
 let lastTick = now();
 export function tick() {
+  if (visiting) return;
   const t = now();
   const dt = Math.min(5000, t - lastTick); lastTick = t;
   if (!document.hidden) S.play += dt;

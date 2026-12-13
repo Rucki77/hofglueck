@@ -5,7 +5,8 @@ import {
 } from './data';
 import * as G from './game';
 import { S, Entity, fmt, fmtTime } from './game';
-import { ghost, setGrid, previewSprite, timeOfDayLabel } from './render';
+import { ghost, setGrid, previewSprite, timeOfDayLabel, resetActors, centerOn } from './render';
+import * as C from './cloud';
 import { audio } from './audio';
 
 // ── Modus ──────────────────────────────────────────────────
@@ -49,6 +50,7 @@ export function buildUI() {
     <button data-act="goals" class="tb"><span>⭐</span><i>Ziele</i><em class="badge hidden" id="bGoals"></em></button>
     <button data-act="tools" class="tb"><span>🧰</span><i>Werkzeug</i></button>
   </div>
+  <div class="visitbar hidden" id="visitbar"></div>
   <div class="toasts" id="toasts"></div>
   <div class="backdrop hidden" id="backdrop"></div>
   <div class="sheet hidden" id="sheet"><div class="grab"></div><div class="sheet-in" id="sheetIn"></div></div>
@@ -416,6 +418,7 @@ function openTools() {
       <button class="tool" data-t="collect"><span>📥</span><b>Alles einsammeln</b><small>Fertige Waren & Tierprodukte abholen, Tiere füttern</small></button>
       <button class="tool" data-t="fish"><span>🎣</span><b>Angeln</b><small>${S.level < G.FISH_LEVEL ? `ab Level ${G.FISH_LEVEL}` : 'Am See dein Glück versuchen'}</small></button>
       <button class="tool" data-t="photo"><span>📸</span><b>Foto</b><small>Bild von deinem Hof machen & teilen</small></button>
+      <button class="tool" data-t="social"><span>👫</span><b>Freunde & Cloud</b><small>Höfe besuchen, Geschenke schicken, auf anderem Gerät spielen</small></button>
     </div>`;
     wire(el);
     el.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.onclick = () => {
@@ -424,6 +427,7 @@ function openTools() {
       if (t === 'move' || t === 'remove') { closeSheet(); setMode(t); return; }
       if (t === 'fish') { closeSheet(); openFishing(); return; }
       if (t === 'photo') { closeSheet(); takePhoto(); return; }
+      if (t === 'social') { openSocial(); return; }
       if (t === 'harvestall') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'plot' && G.isRipe(e)) n += +G.harvest(e); else if (e.kind === 'tree') n += +G.harvestTree(e); } toast(n ? `${n}× geerntet!` : 'Gerade ist nichts reif', n ? 'good' : 'info'); closeSheet(); }
       if (t === 'replant') { let n = 0; for (const e of [...S.ents]) if (e.kind === 'plot' && !e.crop && G.plant(e.x, e.y, S.seed, true)) n++; toast(n ? `${n} Felder bepflanzt` : 'Keine leeren Felder (oder zu wenig Münzen)', n ? 'good' : 'info'); closeSheet(); }
       if (t === 'collect') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'building') n += G.collectBuilding(e); if (e.kind === 'pen') { if (G.collectPen(e)) n++; if (!e.fed) { const a = animalById.get(e.def)!; if (G.has(a.feed)) G.feedPen(e); } } } toast(n ? `${n}× eingesammelt` : 'Noch nichts fertig', n ? 'good' : 'info'); closeSheet(); }
@@ -529,7 +533,9 @@ function openSettings() {
       <label class="sw"><input type="checkbox" id="sSound" ${S.settings.sound ? 'checked' : ''}><span>🔊 Soundeffekte</span></label>
       <label class="sw"><input type="checkbox" id="sMusic" ${S.settings.music ? 'checked' : ''}><span>🎵 Hintergrundmusik</span></label>
       <label class="sw"><input type="checkbox" id="sDay" ${S.settings.daynight ? 'checked' : ''}><span>🌙 Tag-Nacht-Zyklus</span></label>
-      <h3>💾 Spielstand</h3>
+      <h3>☁️ Cloud & Freunde</h3>
+      <button class="btn" id="openSocial">👫 Freunde & Cloud öffnen</button>
+      <h3>💾 Spielstand (Code)</h3>
       <p class="small">Dein Hof wird automatisch in diesem Browser gespeichert. Mit dem Code kannst du ihn auf ein anderes Gerät mitnehmen.</p>
       <div class="rowbtns"><button class="btn" id="exp">📤 Code kopieren</button><button class="btn" id="imp">📥 Code laden</button></div>
       <textarea id="code" placeholder="Spielstand-Code hier einfügen…" rows="3"></textarea>
@@ -548,6 +554,7 @@ function openSettings() {
     wire(el);
     (el.querySelector('#saveName') as HTMLElement).onclick = () => { const v = (el.querySelector('#farmName') as HTMLInputElement).value.trim(); if (v) { S.farmName = v; G.save(); G.changed(); toast(`Dein Hof heißt jetzt „${v}“ 🏡`, 'good'); } };
     renderInstall(el.querySelector('#installBox') as HTMLElement);
+    (el.querySelector('#openSocial') as HTMLElement).onclick = () => openSocial();
     (el.querySelector('#sSound') as HTMLInputElement).onchange = ev => { S.settings.sound = (ev.target as HTMLInputElement).checked; G.save(); };
     (el.querySelector('#sMusic') as HTMLInputElement).onchange = ev => { S.settings.music = (ev.target as HTMLInputElement).checked; audio.music(S.settings.music); G.save(); };
     (el.querySelector('#sDay') as HTMLInputElement).onchange = ev => { S.settings.daynight = (ev.target as HTMLInputElement).checked; G.save(); };
@@ -562,7 +569,7 @@ function openSettings() {
     (el.querySelector('#reset') as HTMLElement).onclick = () => confirmBox('Wirklich neu anfangen? Dein ganzer Hof geht verloren.', () => { G.resetGame(); closeSheet(); location.reload(); });
   });
 }
-function confirmBox(text: string, yes: () => void) {
+export function confirmBox(text: string, yes: () => void) {
   const m = document.getElementById('modal')!;
   m.innerHTML = `<div class="mbox"><p>${esc(text)}</p><div class="rowbtns"><button class="btn" id="mNo">Abbrechen</button><button class="btn warn" id="mYes">Ja</button></div></div>`;
   m.classList.remove('hidden');
@@ -800,4 +807,127 @@ function renderInstall(box: HTMLElement) {
   box.innerHTML = `<h3>📱 Als App installieren</h3><p class="small">${ios ? 'Tippe in Safari unten auf <b>Teilen</b> (□↑) und dann auf <b>„Zum Home-Bildschirm“</b>. Hofglück startet dann wie eine App – auch offline.' : deferredPrompt ? 'Hofglück bekommt ein eigenes Symbol, startet im Vollbild und läuft auch offline.' : 'Öffne das Browser-Menü (⋮) und wähle <b>„App installieren“</b> bzw. <b>„Zum Startbildschirm hinzufügen“</b>.'}</p>${!ios && deferredPrompt ? '<button class="btn go" id="doInstall">📲 Jetzt installieren</button>' : ''}`;
   const b = box.querySelector('#doInstall') as HTMLElement | null;
   if (b) b.onclick = async () => { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; renderInstall(box); };
+}
+
+
+// ── Freunde & Cloud ───────────────────────────────────────
+const shareLink = () => `${location.origin}/?visit=${S.cloud?.id || ''}`;
+export function openSocial(tab = 'friends') {
+  openSheet(el => {
+    const c = S.cloud;
+    const last = c?.last ? new Date(c.last).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+    const tabs = `<div class="tabs"><button class="tab${tab === 'friends' ? ' on' : ''}" data-st="friends">👫 Freunde</button><button class="tab${tab === 'gift' ? ' on' : ''}" data-st="gift">🎁 Geschenk</button><button class="tab${tab === 'cloud' ? ' on' : ''}" data-st="cloud">☁️ Cloud</button></div>`;
+    let body = '';
+    if (!c) body = `<div class="landbox"><p>Die Cloud ist noch nicht verbunden${C.cloudAvailable() ? '' : ' (nur in der Online-Version verfügbar)'}.</p><button class="btn go big" id="cloudOn">☁️ Verbinden</button></div>`;
+    else if (tab === 'friends') body = `
+      <div class="idcard"><small>Deine Hof-ID</small><b>${c.id}</b><button class="btn go" id="shareId">📤 Teilen</button></div>
+      <p class="small">Gib deine Hof-ID weiter – dann kann man deinen Hof besuchen und dir Geschenke schicken.</p>
+      <div class="rowbtns"><input id="visitId" class="txt" maxlength="6" placeholder="Hof-ID eingeben" style="text-transform:uppercase"><button class="btn go" id="doVisit">👀 Besuchen</button></div>
+      ${S.friends.length ? `<h3 class="evh">Deine Freunde</h3>${S.friends.map(f => `<div class="goal"><span class="gi">🏡</span><div class="gt"><b>${esc(f.name)}</b><br><small>${f.id}</small></div><button class="btn" data-fv="${f.id}">👀</button><button class="btn" data-fg="${f.id}">🎁</button></div>`).join('')}` : '<p class="small">Noch keine Freunde – besuche einen Hof, dann erscheint er hier.</p>'}`;
+    else if (tab === 'gift') body = giftBody();
+    else body = `
+      <div class="idcard"><small>Zuletzt gesichert</small><b style="font-size:18px">${last}</b><button class="btn" id="saveNow">☁️ Jetzt sichern</button></div>
+      <p class="small">Dein Hof wird automatisch in der Cloud gesichert. So geht er nicht verloren, auch wenn der Browser-Speicher gelöscht wird.</p>
+      <h3 class="evh">Auf einem anderen Gerät weiterspielen</h3>
+      <p class="small">1. Kopiere hier deinen Geräte-Code. 2. Öffne Hofglück auf dem anderen Gerät → ⚙️ → Freunde & Cloud → Cloud → Code einfügen.</p>
+      <div class="rowbtns"><button class="btn" id="copyCode">📋 Geräte-Code kopieren</button></div>
+      <div class="rowbtns"><input id="codeIn" class="txt" placeholder="Geräte-Code einfügen"><button class="btn go" id="loadCode">Laden</button></div>
+      <p class="small">⚠️ Laden ersetzt den Hof auf diesem Gerät. Den Geräte-Code nur an Personen geben, die mitspielen dürfen.</p>`;
+    el.innerHTML = head('👫 Freunde & Cloud') + (c ? tabs : '') + body;
+    wire(el);
+    el.querySelectorAll<HTMLElement>('[data-st]').forEach(b => b.onclick = () => { audio.click(); tab = b.dataset.st!; sheetRender!(); });
+    const on = el.querySelector('#cloudOn') as HTMLElement | null;
+    if (on) on.onclick = async () => { on.textContent = 'Verbinde …'; if (await C.ensureCloud()) { await C.cloudSave(true); toast('Cloud verbunden ☁️', 'good'); sheetRender!(); } else toast('Keine Verbindung zur Cloud', 'bad'); };
+    const sh = el.querySelector('#shareId') as HTMLElement | null;
+    if (sh) sh.onclick = async () => { const text = `Besuch meinen Hof „${S.farmName}“ in Hofglück! Hof-ID: ${c!.id}`; try { if (navigator.share) await navigator.share({ title: 'Hofglück', text, url: shareLink() }); else { await navigator.clipboard.writeText(`${text} ${shareLink()}`); toast('Link kopiert 📋', 'good'); } } catch { /* abgebrochen */ } };
+    const dv = el.querySelector('#doVisit') as HTMLElement | null;
+    if (dv) dv.onclick = () => doVisit((el.querySelector('#visitId') as HTMLInputElement).value);
+    el.querySelectorAll<HTMLElement>('[data-fv]').forEach(b => b.onclick = () => doVisit(b.dataset.fv!));
+    el.querySelectorAll<HTMLElement>('[data-fg]').forEach(b => b.onclick = () => { giftTo = b.dataset.fg!; tab = 'gift'; sheetRender!(); });
+    const sn = el.querySelector('#saveNow') as HTMLElement | null;
+    if (sn) sn.onclick = async () => { if (await C.cloudSave(true)) { toast('Gesichert ☁️', 'good'); sheetRender!(); } else toast('Sichern fehlgeschlagen', 'bad'); };
+    const cc = el.querySelector('#copyCode') as HTMLElement | null;
+    if (cc) cc.onclick = async () => { try { await navigator.clipboard.writeText(C.deviceCode()); toast('Geräte-Code kopiert 📋', 'good'); } catch { (el.querySelector('#codeIn') as HTMLInputElement).value = C.deviceCode(); toast('Code unten markieren & kopieren', 'info'); } };
+    const lc = el.querySelector('#loadCode') as HTMLElement | null;
+    if (lc) lc.onclick = () => confirmBox('Den Hof auf diesem Gerät durch den Cloud-Hof ersetzen?', async () => { const err = await C.loadByCode((el.querySelector('#codeIn') as HTMLInputElement).value); if (err) toast(err, 'bad'); else { toast('Hof geladen! 🎉', 'good'); location.reload(); } });
+    wireGift(el);
+  });
+}
+let giftTo = '';
+const giftSel: Record<string, number> = {};
+function giftBody() {
+  const ids = Object.keys(S.inv).filter(k => S.inv[k] > 0);
+  const sel = Object.entries(giftSel).filter(([id, n]) => n > 0 && (S.inv[id] || 0) >= n);
+  return `<p class="small">Wähle bis zu 3 Waren aus deinem Lager und schicke sie an einen Freund. Er bekommt sie beim nächsten Öffnen des Spiels.</p>
+    <div class="rowbtns"><input id="giftTo" class="txt" maxlength="6" placeholder="Hof-ID des Empfängers" value="${giftTo}" style="text-transform:uppercase"></div>
+    ${S.friends.length ? `<div class="rowbtns">${S.friends.slice(0, 6).map(f => `<button class="btn ghost" data-gt="${f.id}">${esc(f.name)}</button>`).join('')}</div>` : ''}
+    <div class="giftsel">${sel.length ? sel.map(([id, n]) => `<span>${icon(id)} ×${n}</span>`).join('') : '<small>Noch nichts ausgewählt</small>'}</div>
+    <input id="giftMsg" class="txt" maxlength="120" placeholder="Kleine Nachricht (optional)" style="width:100%;margin:6px 0">
+    <button class="btn go big" id="sendGift" style="width:100%">🎁 Verschicken</button>
+    <h3 class="evh">Dein Lager – antippen zum Auswählen</h3>
+    <div class="invgrid">${ids.map(id => `<button class="inv${giftSel[id] ? ' sel' : ''}" data-gi="${id}">${icon(id)}<b>${giftSel[id] ? giftSel[id] + '/' : ''}${S.inv[id]}</b></button>`).join('')}</div>`;
+}
+function wireGift(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('[data-gt]').forEach(b => b.onclick = () => { giftTo = b.dataset.gt!; (el.querySelector('#giftTo') as HTMLInputElement).value = giftTo; });
+  el.querySelectorAll<HTMLElement>('[data-gi]').forEach(b => b.onclick = () => {
+    const id = b.dataset.gi!;
+    const chosen = Object.keys(giftSel).filter(k => giftSel[k] > 0);
+    if (!giftSel[id] && chosen.length >= 3) { toast('Höchstens 3 verschiedene Waren', 'bad'); return; }
+    const have = S.inv[id] || 0, cur = giftSel[id] || 0;
+    const step = have >= 50 ? 10 : have >= 10 ? 5 : 1;
+    giftSel[id] = cur + step > have ? 0 : cur + step;
+    audio.click(); sheetRender!();
+  });
+  const sg = el.querySelector('#sendGift') as HTMLElement | null;
+  if (sg) sg.onclick = async () => {
+    const to = (el.querySelector('#giftTo') as HTMLInputElement).value.trim().toUpperCase();
+    const items = Object.entries(giftSel).filter(([id, n]) => n > 0 && (S.inv[id] || 0) >= n) as [string, number][];
+    if (!/^[A-Z0-9]{6}$/.test(to)) { toast('Bitte eine gültige Hof-ID eingeben', 'bad'); return; }
+    if (!items.length) { toast('Wähle zuerst etwas aus deinem Lager', 'bad'); return; }
+    sg.textContent = 'Sende …';
+    const err = await C.sendGift(to, items, (el.querySelector('#giftMsg') as HTMLInputElement).value);
+    if (err) { toast(err, 'bad'); sg.textContent = '🎁 Verschicken'; return; }
+    for (const k of Object.keys(giftSel)) delete giftSel[k];
+    giftTo = to; toast('Geschenk verschickt! 🎁', 'good'); confetti(); sheetRender!();
+  };
+}
+async function doVisit(raw: string) {
+  const id = raw.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(id)) { toast('Bitte eine 6-stellige Hof-ID eingeben', 'bad'); return; }
+  if (id === S.cloud?.id) { toast('Das ist dein eigener Hof 😊', 'info'); return; }
+  toast('Fahre los … 🚜', 'info');
+  const v = await C.fetchVisit(id);
+  if ('error' in v) { toast(v.error as string, 'bad'); return; }
+  G.addFriend(v.id, v.name); G.save();
+  closeSheet(); setMode('hand');
+  G.startVisit(v); resetActors();
+  const b = G.landBounds(); centerOn((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+  showVisitBar();
+}
+export async function visitById(id: string) { await doVisit(id); }
+function showVisitBar() {
+  const v = G.visiting; if (!v) return;
+  document.body.classList.add('visiting');
+  const bar = document.getElementById('visitbar')!;
+  bar.innerHTML = `<span>👀 Zu Besuch bei <b>${esc(v.name)}</b> · Level ${v.level}</span><button class="btn" id="vGift">🎁</button><button class="btn go" id="vHome">🏠 Heim</button>`;
+  bar.classList.remove('hidden');
+  (bar.querySelector('#vHome') as HTMLElement).onclick = () => endVisitUI();
+  (bar.querySelector('#vGift') as HTMLElement).onclick = () => { giftTo = v.id; const vid = v.id; endVisitUI(); giftTo = vid; openSocial('gift'); };
+}
+function endVisitUI() {
+  G.endVisit(); resetActors();
+  document.body.classList.remove('visiting');
+  document.getElementById('visitbar')!.classList.add('hidden');
+  const b = G.landBounds(); centerOn((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+}
+export function showGifts(gifts: { from: string; fromName: string; items: [string, number][]; msg: string }[]) {
+  if (!gifts.length) return;
+  const m = document.getElementById('modal')!;
+  m.innerHTML = `<div class="mbox"><div class="big">🎁</div><h2>Post für dich!</h2>${gifts.map(g => `<div class="goal"><div class="gt"><b>${esc(g.fromName || g.from)}</b> schickt dir:<div class="giftsel">${g.items.map(([id, n]) => `<span>${icon(id)} ×${n}</span>`).join('')}</div>${g.msg ? `<small>„${esc(g.msg)}“</small>` : ''}</div></div>`).join('')}<button class="btn go big" id="mOk">Danke! ❤️</button></div>`;
+  m.classList.remove('hidden'); confetti();
+  (m.querySelector('#mOk') as HTMLElement).onclick = () => m.classList.add('hidden');
+}
+export function showConflict(play: number) {
+  const hrs = (play / 3600000).toFixed(1).replace('.', ',');
+  confirmBox(`In der Cloud liegt ein weiter gespielter Hof (${hrs} Std. Spielzeit), vermutlich von einem anderen Gerät. Soll ich ihn hier laden?`, async () => { if (await C.loadFromCloud()) { toast('Cloud-Hof geladen ☁️', 'good'); location.reload(); } });
 }

@@ -59,6 +59,7 @@ function down(e: PointerEvent) {
   lastTile = { x: t.x, y: t.y };
   gest = 'pending';
   const ent = entAt(t.x, t.y);
+  if (G.visiting) return;
   if (ui.mode === 'hand') {
     if (ent && ((ent.kind === 'plot' && G.isRipe(ent)) || (ent.kind === 'tree' && ent.ready && G.now() >= ent.ready))) { gest = 'swipe'; swipeKind = 'harvest'; apply(t.x, t.y); }
   } else if (ui.mode === 'seed') {
@@ -137,6 +138,7 @@ function apply(x: number, y: number) {
 let noMoneyWarned = false;
 
 function tap(px: number, py: number) {
+  if (G.visiting) { const a = hitActor(px, py); if (a) G.emit({ t: 'hearts', x: a.fx, y: a.fy }); return; }
   const t = screenToTile(px, py);
   hover.x = t.x; hover.y = t.y; hover.t = performance.now();
   const e = entAt(t.x, t.y);

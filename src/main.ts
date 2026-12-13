@@ -6,7 +6,8 @@ import './style.css';
 import * as G from './game';
 import { initRender, frame, addFloat, addBurst, addFlyer, addHearts, farmerGoTo } from './render';
 import { ITEMS } from './data';
-import { buildUI, refreshHUD, toast, showLevelUp, showWelcome, showDaily } from './ui';
+import { buildUI, refreshHUD, toast, showLevelUp, showWelcome, showDaily, showGifts, showConflict, visitById } from './ui';
+import * as C from './cloud';
 import { initInput, inertia } from './input';
 import { audio } from './audio';
 import { setSeason } from './sprites';
@@ -70,3 +71,22 @@ if (location.hash.includes('debug')) {
 if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.MODE !== 'single' && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+
+// Cloud: automatisch verbinden, regelmäßig sichern, Post abholen
+async function cloudCycle(first = false) {
+  if (!C.cloudAvailable() || G.visiting) return;
+  if (!(await C.ensureCloud())) return;
+  if (first) {
+    const f = await C.cloudFetch().catch(() => null);
+    if (f?.state && (f.play || 0) > G.S.play + 60000) { showConflict(f.play); return; }
+  }
+  await C.cloudSave();
+  if (C.cloud.conflict) { showConflict(C.cloud.conflict.play); C.cloud.conflict = null; return; }
+  const gifts = await C.checkInbox();
+  if (gifts.length) showGifts(gifts);
+}
+setTimeout(() => cloudCycle(true), 2500);
+setInterval(() => cloudCycle(), 90000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) C.cloudSave(); else cloudCycle(true); });
+const visitParam = new URLSearchParams(location.search).get('visit');
+if (visitParam) setTimeout(() => visitById(visitParam), 1800);
