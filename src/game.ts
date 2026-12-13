@@ -832,6 +832,78 @@ export function turnInCollection(id: string): boolean {
   sound('levelup'); changed(); return true;
 }
 
+// ── Angeln ─────────────────────────────────────────────────
+export const FISH_LEVEL = 4;
+export const BAIT = 'corn';
+export interface Catch { kind: 'fish' | 'big' | 'gold' | 'chest' | 'coll' | 'boot'; text: string; icon: string }
+export function rollCatch(perfect: boolean): Catch {
+  const r = Math.random() - (perfect ? 0.05 : 0);
+  stat('fishing');
+  if (r < 0.03) { S.gems += 3; addXp(Math.max(5, Math.round(XP_TABLE[S.level] * 0.03))); return { kind: 'gold', text: 'Ein goldener Fisch! +3 💎', icon: '🐠' }; }
+  if (r < 0.09) { const c = price(S.level, 0.04); S.coins += c; stat('coins', c); return { kind: 'chest', text: `Eine Schatztruhe! +${fmt(c)} 🪙`, icon: '🧰' }; }
+  if (r < 0.19) { const f = findCollectible(true, 'lake'); return { kind: 'coll', text: `Sammelstück: ${f!.icon} ${f!.name}`, icon: f!.icon }; }
+  if (r < 0.25) { addXp(2); return { kind: 'boot', text: 'Nur ein alter Stiefel … aber +2 ⭐', icon: '👢' }; }
+  const n = perfect || r > 0.85 ? 2 : 1;
+  addItem('fish', n); stat('fish', n);
+  addXp(ITEMS.get('fish')!.xp * n);
+  return { kind: n > 1 ? 'big' : 'fish', text: n > 1 ? `Doppelfang! +2 🐟` : '+1 🐟 Fisch', icon: '🐟' };
+}
+export function useBait(): boolean {
+  if (!has(BAIT)) { toast(`Du brauchst ${ITEMS.get(BAIT)!.icon} ${ITEMS.get(BAIT)!.name} als Köder`, 'bad'); sound('error'); return false; }
+  addItem(BAIT, -1); changed(); return true;
+}
+
+// ── Lieferkutsche ──────────────────────────────────────────
+export const CART_LEVEL = 7;
+export function cartState() {
+  if (S.level < CART_LEVEL) return null;
+  if (!S.cart || (S.cart.back && S.cart.back <= now() && S.cart.req.every(r => r.done))) newCart();
+  return S.cart;
+}
+function newCart() {
+  const src = sources().filter(x => x.cls !== 'crop' || S.level < 12);
+  const pick = () => src[Math.floor(Math.random() * src.length)];
+  const ids: string[] = [];
+  let guard = 0;
+  while (ids.length < 3 && guard++ < 40) { const p = pick(); if (p && !ids.includes(p.id)) ids.push(p.id); }
+  const crops = CROPS.filter(c => c.level <= S.level).sort(() => Math.random() - 0.5);
+  for (const c of crops) if (ids.length < 3 && !ids.includes(c.id)) ids.push(c.id);
+  while (ids.length < 3) ids.push(ids[0]);
+  const req: { id: string; n: number; done: boolean }[] = [];
+  for (const id of ids) {
+    const it = ITEMS.get(id)!;
+    const n = it.kind === 'crop' ? 6 + Math.floor(S.level / 6) : it.kind === 'product' ? 2 + Math.floor(S.level / 30) : 3 + Math.floor(S.level / 15);
+    req.push({ id, n, done: false }, { id, n, done: false });
+  }
+  S.cart = { req, back: 0 };
+  changed();
+}
+export function crateReward(c: { id: string; n: number }) {
+  const it = ITEMS.get(c.id)!;
+  return { coins: Math.round(it.value * c.n * 1.3), xp: Math.ceil(it.xp * c.n * 1.2) };
+}
+export function fillCrate(i: number): boolean {
+  const cart = S.cart; if (!cart || cart.back) return false;
+  const c = cart.req[i];
+  if (c.done) return false;
+  if (!has(c.id, c.n)) { toast(`Es fehlen noch ${c.n - (S.inv[c.id] || 0)}× ${ITEMS.get(c.id)!.name}`, 'bad'); sound('error'); return false; }
+  addItem(c.id, -c.n); c.done = true;
+  const r = crateReward(c);
+  S.coins += Math.round(r.coins * (1 + beautyBonus())); stat('coins', r.coins); stat('crates');
+  addXp(r.xp);
+  sound('coin'); changed(); return true;
+}
+export function cartBonus() { return { gems: 2 + Math.floor(S.level / 20), coins: price(S.level, 0.12) }; }
+export function sendCart(): boolean {
+  const cart = S.cart; if (!cart || cart.back || !cart.req.every(r => r.done)) return false;
+  const b = cartBonus();
+  S.gems += b.gems; S.coins += b.coins; stat('carts');
+  if (Math.random() < 0.5) findCollectible(true);
+  cart.back = now() + 3 * 60000;
+  toast(`Die Kutsche ist losgefahren! +${b.gems} 💎 +${fmt(b.coins)} 🪙`, 'good');
+  sound('levelup'); changed(); return true;
+}
+
 // ── Jahreszeit & Wetter ────────────────────────────────────
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 export function season(d = gameDate()): Season {

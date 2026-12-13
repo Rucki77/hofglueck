@@ -65,3 +65,8 @@ setInterval(() => { if (G.dailyPending() && document.getElementById('modal')!.cl
 if (location.hash.includes('debug')) {
   Promise.all([import('./render'), import('./data')]).then(([R, D]) => { (window as any).HG = { G, R, D }; });
 }
+
+// Offline-Unterstützung (nicht in der Einzeldatei-Version)
+if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.MODE !== 'single' && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

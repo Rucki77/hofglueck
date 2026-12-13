@@ -1,7 +1,7 @@
 import { cam, screenToTile, clampCam, ghost, hover, previewSprite, hitActor } from './render';
 import * as G from './game';
 import { S, Entity, entAt, fmtTime } from './game';
-import { ui, setMode, updateModeChip, openBuilding, openPen, openObstacle, openLand, openInfo, toast, confirmPlace, confirmMove, sheetOpen } from './ui';
+import { ui, setMode, updateModeChip, openBuilding, openPen, openObstacle, openLand, openInfo, toast, confirmPlace, confirmMove, sheetOpen, openFishing } from './ui';
 import { cropById, treeById, decoById, animalById, buildingById } from './data';
 import { audio } from './audio';
 
@@ -183,7 +183,8 @@ function tap(px: number, py: number) {
     return; // Wischen hat's schon erledigt
   }
   if (e) handTap(e);
-  else if (G.isOwned(t.x, t.y) && !G.isWater(t.x, t.y)) {
+  else if (G.isWater(t.x, t.y)) { audio.click(); openFishing(); }
+  else if (G.isOwned(t.x, t.y)) {
     const c = cropById.get(S.seed)!;
     toast(`Tipp: Wähle 🌱 Säen, um hier ${c.icon} zu pflanzen`, 'info');
   } else if (!G.isOwned(t.x, t.y)) toast('Dieses Land gehört dir noch nicht – siehe 🛒 Land', 'info');
@@ -218,7 +219,7 @@ function handTap(e: Entity) {
     case 'house': {
       audio.click();
       const hrs = S.play / 3600000;
-      openInfo('🏡 Dein Bauernhaus', `Willkommen daheim! Du spielst seit ${hrs < 1 ? Math.round(hrs * 60) + ' Minuten' : hrs.toFixed(1).replace('.', ',') + ' Stunden'}.<br><br>Hofschönheit: <b>${G.beauty()}</b> 🌸 → +${Math.round(G.beautyBonus() * 100)}% Münzen.<br>Felder: <b>${S.ents.filter(x => x.kind === 'plot').length}</b> · Gebäude: <b>${S.ents.filter(x => x.kind === 'building').length}</b> · Tiere: <b>${S.ents.filter(x => x.kind === 'pen').reduce((s, x) => s + (x.animals || 0), 0)}</b>`);
+      openInfo(`🏡 ${S.farmName}`, `Willkommen daheim! Du spielst seit ${hrs < 1 ? Math.round(hrs * 60) + ' Minuten' : hrs.toFixed(1).replace('.', ',') + ' Stunden'}.<br><br>Hofschönheit: <b>${G.beauty()}</b> 🌸 → +${Math.round(G.beautyBonus() * 100)}% Münzen.<br>Felder: <b>${S.ents.filter(x => x.kind === 'plot').length}</b> · Gebäude: <b>${S.ents.filter(x => x.kind === 'building').length}</b> · Tiere: <b>${S.ents.filter(x => x.kind === 'pen').reduce((s, x) => s + (x.animals || 0), 0)}</b>`);
       return;
     }
     case 'deco': { const d = decoById.get(e.def)!; toast(`${d.name} · 🌸 +${d.beauty} Schönheit`, 'info'); return; }

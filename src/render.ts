@@ -472,6 +472,14 @@ function drawEnt(e: Entity, t: number, dt: number, wall: number) {
       draw(houseSprite(), w.x, w.y);
       chimneySmoke(e.id, w.x + 12, w.y - 92, 0.55);
       if (activeEvent()?.id === 'xmas') fairyLights(w.x, w.y, t);
+      if (cam.z > 0.35 && S.farmName) {
+        const sp = worldToScreen(w.x, w.y + 78);
+        ctx.font = `700 ${Math.round(Math.max(11, 15 * cam.z))}px Fredoka, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const tw = ctx.measureText(S.farmName).width + 16;
+        ctx.fillStyle = 'rgba(255,248,232,0.9)'; ctx.strokeStyle = '#a87b4f'; ctx.lineWidth = 2;
+        rr(sp.x - tw / 2, sp.y - 11, tw, 22, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#5d3a1d'; ctx.fillText(S.farmName, sp.x, sp.y + 1);
+      }
       break;
     }
     case 'building': {

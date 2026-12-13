@@ -326,22 +326,46 @@ function openInventory() {
   });
 }
 
-// ── Aufträge ───────────────────────────────────────────────
+// ── Aufträge & Kutsche ─────────────────────────────────────
+let ordersTab = 'board';
 function openOrders() {
   openSheet(el => {
     const t = G.now();
-    el.innerHTML = head('📋 Auftragstafel', 'Liefere Waren an die Leute aus dem Dorf') + `<div class="orders">${S.orders.map(o => {
-      const ok = G.canDeliver(o);
-      return `<div class="order${ok ? ' ok' : ''}">
-        <div class="o-items">${o.items.map(([id, n]) => { const have = S.inv[id] || 0; return `<div class="oi${have >= n ? ' have' : ''}">${icon(id, true)}<small>${Math.min(have, n)}/${n}</small></div>`; }).join('')}</div>
-        <div class="o-rew">🪙 ${fmt(Math.round(o.coins * (1 + G.beautyBonus())))} &nbsp; ⭐ ${fmt(o.xp)}${o.gem ? ' &nbsp; 💎 1' : ''}</div>
-        <div class="o-btn"><button class="btn${ok ? ' go' : ' dis'}" data-d="${o.id}">Liefern</button><button class="btn ghost" data-x="${o.id}" title="Ablehnen">🗑️</button></div>
-      </div>`;
-    }).join('')}${S.refill.map(rt => `<div class="order wait"><div class="o-wait">🚶 Neuer Auftrag in ${Math.max(1, Math.ceil((rt - t) / 1000))}s…</div></div>`).join('')}</div>`;
+    const tabs = `<div class="tabs"><button class="tab${ordersTab === 'board' ? ' on' : ''}" data-ot="board">📋 Auftragstafel</button><button class="tab${ordersTab === 'cart' ? ' on' : ''}" data-ot="cart">🐴 Lieferkutsche${S.level < G.CART_LEVEL ? ' 🔒' : ''}</button></div>`;
+    let body = '';
+    if (ordersTab === 'board') {
+      body = `<div class="orders">${S.orders.map(o => {
+        const ok = G.canDeliver(o);
+        return `<div class="order${ok ? ' ok' : ''}">
+          <div class="o-items">${o.items.map(([id, n]) => { const have = S.inv[id] || 0; return `<div class="oi${have >= n ? ' have' : ''}">${icon(id, true)}<small>${Math.min(have, n)}/${n}</small></div>`; }).join('')}</div>
+          <div class="o-rew">🪙 ${fmt(Math.round(o.coins * (1 + G.beautyBonus())))} &nbsp; ⭐ ${fmt(o.xp)}${o.gem ? ' &nbsp; 💎 1' : ''}</div>
+          <div class="o-btn"><button class="btn${ok ? ' go' : ' dis'}" data-d="${o.id}">Liefern</button><button class="btn ghost" data-x="${o.id}" title="Ablehnen">🗑️</button></div>
+        </div>`;
+      }).join('')}${S.refill.map(rt => `<div class="order wait"><div class="o-wait">🚶 Neuer Auftrag in ${Math.max(1, Math.ceil((rt - t) / 1000))}s…</div></div>`).join('')}</div>`;
+    } else if (S.level < G.CART_LEVEL) {
+      body = `<div class="landbox"><div class="cic big">🐴</div><p>Die Lieferkutsche kommt ab <b>Level ${G.CART_LEVEL}</b> auf deinen Hof. Sie nimmt große Ladungen mit und bringt dafür 💎.</p></div>`;
+    } else {
+      const cart = G.cartState()!;
+      if (cart.back && cart.back > t) {
+        body = `<div class="landbox"><div class="cic big">🐴💨</div><p>Die Kutsche ist unterwegs und kommt bald mit einer neuen Bestellung zurück.</p><div class="pbar big" data-t0="${cart.back - 180000}" data-t1="${cart.back}"><i></i><span></span></div></div>`;
+      } else {
+        const all = cart.req.every(r => r.done);
+        const b = G.cartBonus();
+        body = `<p class="small">Fülle alle 6 Kisten. Jede Kiste bringt Münzen und XP, die volle Kutsche zusätzlich <b>${b.gems} 💎 + ${fmt(b.coins)} 🪙</b>.</p><div class="crates">${cart.req.map((c, i) => {
+          const have = S.inv[c.id] || 0, r = G.crateReward(c);
+          return `<button class="crate${c.done ? ' done' : have >= c.n ? ' can' : ''}" data-crate="${i}">${icon(c.id, true)}<b>${c.done ? '✔' : `${Math.min(have, c.n)}/${c.n}`}</b><small>${c.done ? 'gepackt' : `🪙${fmt(r.coins)} ⭐${r.xp}`}</small></button>`;
+        }).join('')}</div>
+        <button class="btn big ${all ? 'go' : 'dis'}" id="sendCart" style="width:100%;margin-top:10px">🐴 Kutsche losschicken</button>`;
+      }
+    }
+    el.innerHTML = head('📋 Aufträge', 'Liefere Waren an die Leute aus dem Dorf') + tabs + body;
     wire(el);
+    el.querySelectorAll<HTMLElement>('[data-ot]').forEach(b => b.onclick = () => { audio.click(); ordersTab = b.dataset.ot!; sheetRender!(); });
     el.querySelectorAll<HTMLElement>('[data-d]').forEach(b => b.onclick = () => { const o = S.orders.find(x => x.id === +b.dataset.d!)!; if (!G.canDeliver(o)) { audio.error(); const miss = o.items.filter(([id, n]) => !G.has(id, n)).map(([id]) => ITEMS.get(id)!.name); toast('Es fehlt noch: ' + miss.join(', '), 'bad'); return; } G.deliver(o); });
     el.querySelectorAll<HTMLElement>('[data-x]').forEach(b => b.onclick = () => { const o = S.orders.find(x => x.id === +b.dataset.x!)!; G.discard(o); });
-  }, () => S.refill.length > 0);
+    el.querySelectorAll<HTMLElement>('[data-crate]').forEach(b => b.onclick = () => G.fillCrate(+b.dataset.crate!));
+    const sc = el.querySelector('#sendCart') as HTMLElement | null; if (sc) sc.onclick = () => { if (!G.sendCart()) { audio.error(); toast('Erst alle Kisten füllen', 'bad'); } else confetti(); };
+  }, (() => { let last = ''; return () => { const c = S.cart; const k = S.refill.length + ':' + (c && c.back && c.back <= G.now() ? 'back' : ''); if (k !== last) { const f = last === ''; last = k; return !f; } return S.refill.length > 0 && ordersTab === 'board'; }; })());
 }
 
 // ── Ziele ──────────────────────────────────────────────────
@@ -390,12 +414,16 @@ function openTools() {
       <button class="tool" data-t="harvestall"><span>🧺</span><b>Alles ernten</b><small>Erntet alle reifen Felder & Bäume</small></button>
       <button class="tool" data-t="replant"><span>🔁</span><b>Alles nachsäen</b><small>Leere Felder mit ${cropById.get(S.seed)!.icon} ${cropById.get(S.seed)!.name} bepflanzen</small></button>
       <button class="tool" data-t="collect"><span>📥</span><b>Alles einsammeln</b><small>Fertige Waren & Tierprodukte abholen, Tiere füttern</small></button>
+      <button class="tool" data-t="fish"><span>🎣</span><b>Angeln</b><small>${S.level < G.FISH_LEVEL ? `ab Level ${G.FISH_LEVEL}` : 'Am See dein Glück versuchen'}</small></button>
+      <button class="tool" data-t="photo"><span>📸</span><b>Foto</b><small>Bild von deinem Hof machen & teilen</small></button>
     </div>`;
     wire(el);
     el.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.onclick = () => {
       audio.click();
       const t = b.dataset.t!;
       if (t === 'move' || t === 'remove') { closeSheet(); setMode(t); return; }
+      if (t === 'fish') { closeSheet(); openFishing(); return; }
+      if (t === 'photo') { closeSheet(); takePhoto(); return; }
       if (t === 'harvestall') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'plot' && G.isRipe(e)) n += +G.harvest(e); else if (e.kind === 'tree') n += +G.harvestTree(e); } toast(n ? `${n}× geerntet!` : 'Gerade ist nichts reif', n ? 'good' : 'info'); closeSheet(); }
       if (t === 'replant') { let n = 0; for (const e of [...S.ents]) if (e.kind === 'plot' && !e.crop && G.plant(e.x, e.y, S.seed, true)) n++; toast(n ? `${n} Felder bepflanzt` : 'Keine leeren Felder (oder zu wenig Münzen)', n ? 'good' : 'info'); closeSheet(); }
       if (t === 'collect') { let n = 0; for (const e of [...S.ents]) { if (e.kind === 'building') n += G.collectBuilding(e); if (e.kind === 'pen') { if (G.collectPen(e)) n++; if (!e.fed) { const a = animalById.get(e.def)!; if (G.has(a.feed)) G.feedPen(e); } } } toast(n ? `${n}× eingesammelt` : 'Noch nichts fertig', n ? 'good' : 'info'); closeSheet(); }
@@ -495,6 +523,9 @@ export function openInfo(title: string, text: string) {
 function openSettings() {
   openSheet(el => {
     el.innerHTML = head('⚙️ Einstellungen') + `<div class="settings">
+      <h3>🏡 Hofname</h3>
+      <div class="rowbtns"><input id="farmName" maxlength="28" value="${esc(S.farmName)}" class="txt"><button class="btn" id="saveName">Speichern</button></div>
+      <div id="installBox"></div>
       <label class="sw"><input type="checkbox" id="sSound" ${S.settings.sound ? 'checked' : ''}><span>🔊 Soundeffekte</span></label>
       <label class="sw"><input type="checkbox" id="sMusic" ${S.settings.music ? 'checked' : ''}><span>🎵 Hintergrundmusik</span></label>
       <label class="sw"><input type="checkbox" id="sDay" ${S.settings.daynight ? 'checked' : ''}><span>🌙 Tag-Nacht-Zyklus</span></label>
@@ -515,6 +546,8 @@ function openSettings() {
       <p class="small center">Hofglück v1.0 · mit ❤️ gemacht</p>
     </div>`;
     wire(el);
+    (el.querySelector('#saveName') as HTMLElement).onclick = () => { const v = (el.querySelector('#farmName') as HTMLInputElement).value.trim(); if (v) { S.farmName = v; G.save(); G.changed(); toast(`Dein Hof heißt jetzt „${v}“ 🏡`, 'good'); } };
+    renderInstall(el.querySelector('#installBox') as HTMLElement);
     (el.querySelector('#sSound') as HTMLInputElement).onchange = ev => { S.settings.sound = (ev.target as HTMLInputElement).checked; G.save(); };
     (el.querySelector('#sMusic') as HTMLInputElement).onchange = ev => { S.settings.music = (ev.target as HTMLInputElement).checked; audio.music(S.settings.music); G.save(); };
     (el.querySelector('#sDay') as HTMLInputElement).onchange = ev => { S.settings.daynight = (ev.target as HTMLInputElement).checked; G.save(); };
@@ -658,4 +691,113 @@ export function openEvent() {
       startPlace({ kind: 'deco', def: id });
     });
   });
+}
+
+
+// ── Angeln ────────────────────────────────────────────────
+export function openFishing() {
+  if (S.level < G.FISH_LEVEL) { toast(`Angeln gibt es ab Level ${G.FISH_LEVEL} 🎣`, 'info'); return; }
+  const m = document.getElementById('modal')!;
+  let state: 'idle' | 'wait' | 'bite' | 'reel' = 'idle';
+  let timer = 0, raf = 0, needle = 0, dir = 1, speed = 0.9, zone = { a: 0.35, w: 0.28 };
+  const bait = ITEMS.get(G.BAIT)!;
+  m.innerHTML = `<div class="mbox fishbox"><button class="close mclose" id="fX">✕</button><h2>🎣 Angeln am See</h2>
+    <p class="small">Köder: ${bait.icon} ${bait.name} · du hast <b id="baitN">${S.inv[G.BAIT] || 0}</b></p>
+    <div class="pond" id="pond"><div class="ripple"></div><div class="ripple r2"></div><div class="line" id="fline"></div><div class="bobber hidden" id="bob"><span>🔴</span></div><div class="bang hidden" id="bang">❗</div><div class="catch hidden" id="catch"></div></div>
+    <div class="reel hidden" id="reel"><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
+    <p id="fmsg">Wirf die Angel aus und warte, bis etwas anbeißt!</p>
+    <button class="btn go big" id="fBtn" style="width:100%">Auswerfen (1 ${bait.icon})</button></div>`;
+  m.classList.remove('hidden');
+  const $ = (id: string) => m.querySelector('#' + id) as HTMLElement;
+  const msg = (t: string) => { $('fmsg').textContent = t; };
+  const btn = $('fBtn');
+  const reset = (text: string) => { state = 'idle'; cancelAnimationFrame(raf); clearTimeout(timer); $('bob').classList.add('hidden'); $('bob').classList.remove('dip'); $('bang').classList.add('hidden'); $('reel').classList.add('hidden'); $('fline').classList.remove('on'); btn.textContent = `Nochmal auswerfen (1 ${bait.icon})`; msg(text); $('baitN').textContent = String(S.inv[G.BAIT] || 0); };
+  const close = () => { cancelAnimationFrame(raf); clearTimeout(timer); m.classList.add('hidden'); };
+  $('fX').onclick = close;
+  btn.onclick = () => {
+    if (state === 'idle') {
+      if (!G.useBait()) return;
+      $('catch').classList.add('hidden');
+      state = 'wait'; audio.plant();
+      $('bob').classList.remove('hidden'); $('fline').classList.add('on');
+      btn.textContent = 'Warten …'; msg('Psst … ganz ruhig …');
+      $('baitN').textContent = String(S.inv[G.BAIT] || 0);
+      timer = window.setTimeout(() => {
+        state = 'bite'; audio.click(); $('bob').classList.add('dip'); $('bang').classList.remove('hidden');
+        btn.textContent = 'Anschlagen!'; msg('Da beißt etwas an – schnell!');
+        timer = window.setTimeout(() => { if (state === 'bite') { audio.error(); reset('Zu langsam – der Fisch ist entwischt! 🐟💨'); } }, 1300);
+      }, 1500 + Math.random() * 3500);
+      return;
+    }
+    if (state === 'wait') { clearTimeout(timer); audio.error(); reset('Zu früh angezogen – der Fisch hat sich erschreckt.'); return; }
+    if (state === 'bite') {
+      clearTimeout(timer); state = 'reel';
+      $('bang').classList.add('hidden'); $('reel').classList.remove('hidden');
+      zone = { w: 0.2 + Math.random() * 0.12, a: 0 }; zone.a = 0.1 + Math.random() * (0.8 - zone.w);
+      $('zone').style.left = zone.a * 100 + '%'; $('zone').style.width = zone.w * 100 + '%';
+      needle = 0; dir = 1; speed = 0.8 + Math.random() * 0.6;
+      btn.textContent = 'Einholen!'; msg('Stoppe den Zeiger im grünen Bereich!');
+      let last = performance.now();
+      const loop = (tt: number) => {
+        const dt = (tt - last) / 1000; last = tt;
+        needle += dir * speed * dt; if (needle > 1) { needle = 1; dir = -1; } if (needle < 0) { needle = 0; dir = 1; }
+        $('needle').style.left = needle * 100 + '%';
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+      return;
+    }
+    if (state === 'reel') {
+      cancelAnimationFrame(raf);
+      const inZone = needle >= zone.a && needle <= zone.a + zone.w;
+      if (!inZone) { audio.error(); reset('Die Schnur war zu locker – leider entwischt.'); return; }
+      const perfect = Math.abs(needle - (zone.a + zone.w / 2)) < zone.w * 0.18;
+      const c = G.rollCatch(perfect);
+      audio.coin();
+      $('catch').innerHTML = `<span>${c.icon}</span>`; $('catch').classList.remove('hidden');
+      reset((perfect ? 'Perfekt! ' : '') + c.text);
+    }
+  };
+}
+
+// ── Foto ──────────────────────────────────────────────────
+function takePhoto() {
+  const src = document.getElementById('world') as HTMLCanvasElement;
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(src, 0, 0);
+  const k = c.width / innerWidth;
+  g.font = `700 ${Math.round(22 * k)}px Fredoka, sans-serif`;
+  const label = `🌻 ${S.farmName} · Level ${S.level}`;
+  const w = g.measureText(label).width + 28 * k;
+  g.fillStyle = 'rgba(255,248,232,0.92)'; g.strokeStyle = '#c79a5f'; g.lineWidth = 3 * k;
+  const x = 14 * k, y = c.height - 64 * k;
+  g.beginPath(); (g as any).roundRect ? (g as any).roundRect(x, y, w, 44 * k, 14 * k) : g.rect(x, y, w, 44 * k); g.fill(); g.stroke();
+  g.fillStyle = '#4a3424'; g.textBaseline = 'middle'; g.fillText(label, x + 14 * k, y + 22 * k);
+  const url = c.toDataURL('image/jpeg', 0.9);
+  const m = document.getElementById('modal')!;
+  m.innerHTML = `<div class="mbox photo"><button class="close mclose" id="pX">✕</button><h2>📸 Dein Hof</h2><img src="${url}" alt="Foto vom Hof"><div class="rowbtns"><button class="btn go" id="pShare">Teilen</button><a class="btn" id="pSave" download="hofglueck.jpg" href="${url}">Speichern</a></div></div>`;
+  m.classList.remove('hidden');
+  (m.querySelector('#pX') as HTMLElement).onclick = () => m.classList.add('hidden');
+  (m.querySelector('#pShare') as HTMLElement).onclick = async () => {
+    try {
+      const blob = await (await fetch(url)).blob();
+      const file = new File([blob], 'hofglueck.jpg', { type: 'image/jpeg' });
+      if ((navigator as any).canShare?.({ files: [file] })) await navigator.share({ files: [file], title: S.farmName, text: `Mein Hof „${S.farmName}“ in Hofglück 🌻` });
+      else (m.querySelector('#pSave') as HTMLElement).click();
+    } catch { /* abgebrochen */ }
+  };
+  audio.click();
+}
+
+// ── Installation (PWA) ────────────────────────────────────
+let deferredPrompt: any = null;
+window.addEventListener('beforeinstallprompt', (e: Event) => { e.preventDefault(); deferredPrompt = e; });
+export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+function renderInstall(box: HTMLElement) {
+  if (isStandalone()) { box.innerHTML = ''; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  box.innerHTML = `<h3>📱 Als App installieren</h3><p class="small">${ios ? 'Tippe in Safari unten auf <b>Teilen</b> (□↑) und dann auf <b>„Zum Home-Bildschirm“</b>. Hofglück startet dann wie eine App – auch offline.' : deferredPrompt ? 'Hofglück bekommt ein eigenes Symbol, startet im Vollbild und läuft auch offline.' : 'Öffne das Browser-Menü (⋮) und wähle <b>„App installieren“</b> bzw. <b>„Zum Startbildschirm hinzufügen“</b>.'}</p>${!ios && deferredPrompt ? '<button class="btn go" id="doInstall">📲 Jetzt installieren</button>' : ''}`;
+  const b = box.querySelector('#doInstall') as HTMLElement | null;
+  if (b) b.onclick = async () => { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; renderInstall(box); };
 }
